@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Eye, EyeOff, Flag, Undo2 } from 'lucide-react'
+import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from 'react'
+import { Bookmark, BookmarkCheck, Eye, EyeOff, Flag, Sparkle, Undo2 } from 'lucide-react'
 import ImageLightbox from '../../shared/ui/ImageLightbox'
 import ActionMenu, { type ActionMenuItem } from '../../shared/ui/ActionMenu'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog'
@@ -8,6 +8,9 @@ import { timeAgo } from '../../shared/lib/timeAgo'
 import { flattenReplies, type RantReply } from './types'
 import { avatarLetter, avatarTone } from './rantAvatar'
 import HeartButton from './HeartButton'
+
+// 付費分支：作者套用的樹洞分身造型紋樣。主線建置時這行連同元件整個被拿掉
+const AvatarPattern = __PAID_OPTIONS__ ? lazy(() => import('../appearance/AvatarPattern')) : null
 
 // 回應裡的回應先直接給幾則，其餘就地「再看 N 則」
 const SUBS_AT_FIRST = 2
@@ -66,6 +69,13 @@ type Props = {
    * hide = true 是隱藏，false 是取消隱藏。
    */
   onHide?: (replyId: string, hide: boolean) => Promise<unknown> | void
+  /**
+   * 付費分支：發文者謝謝別人的回應（S19）。有給、而且後端有送 thankedByMe（＝發文者本人）時，
+   * 別人的回應的選單裡多一項「謝謝這則回應」。
+   */
+  onThank?: (replyId: string) => void
+  /** 付費分支：收藏／取消收藏（S22）。同上，只有發文者看別人的回應時出現。 */
+  onToggleBookmark?: (replyId: string, bookmark: boolean) => void
   /** 展開時一則接一則滑出來用的順序（0 起算）。不給就不做進場動畫。 */
   enterIndex?: number
 }
@@ -78,7 +88,7 @@ type Props = {
  * 貼文作者看自己的貼文時每一則都是四顆：一整排「隱藏」「檢舉」，像一面警告牆，
  * 而那是很少按的功能。
  */
-export default function ReplyItem({ reply, onReply, onLike, onDelete, onHide, enterIndex }: Props) {
+export default function ReplyItem({ reply, onReply, onLike, onDelete, onHide, onThank, onToggleBookmark, enterIndex }: Props) {
   // 後端已經把子孫攤平成一層（見 RantReplyTreeTests），這裡再攤一次只是保險
   const subReplies = flattenReplies(reply.replies ?? [])
   const [showAllSubs, setShowAllSubs] = useState(false)
@@ -134,6 +144,30 @@ export default function ReplyItem({ reply, onReply, onLike, onDelete, onHide, en
         })
       }
       return items
+    }
+
+    // 謝謝與收藏：只有發文者看別人的回應時。thankedByMe 有值＝後端確認這是發文者本人
+    // （主線的後端不會送這兩個欄位，所以主線永遠不會出現這兩項）。放在「隱藏」上方（規格 S19）。
+    if (__PAID_OPTIONS__ && onThank && target.thankedByMe !== undefined) {
+      const thanked = target.thankedByMe
+      items.push({
+        key: 'thank',
+        label: '謝謝這則回應',
+        icon: <Sparkle size={16} />,
+        disabled: thanked || !!target.isHidden,
+        hint: thanked ? '已經謝過這則了' : target.isHidden ? '隱藏中的回應不能謝' : undefined,
+        onSelect: () => onThank(target.id),
+      })
+    }
+    if (__PAID_OPTIONS__ && onToggleBookmark && target.bookmarkedByMe !== undefined) {
+      const kept = target.bookmarkedByMe
+      items.push({
+        key: 'bookmark',
+        label: kept ? '取消收藏' : '收藏這則回應',
+        icon: kept ? <BookmarkCheck size={16} /> : <Bookmark size={16} />,
+        disabled: !kept && !!target.isHidden,
+        onSelect: () => onToggleBookmark(target.id, !kept),
+      })
     }
 
     if (onHide) {
@@ -231,6 +265,7 @@ export default function ReplyItem({ reply, onReply, onLike, onDelete, onHide, en
         return (
           <div key={sub.id} className={`rr rr-sub${sub.isHidden ? ' is-hidden' : ''}`}>
             <span className={`rr-avatar tone-${avatarTone(sub.nickname)}`} aria-hidden="true">
+              {__PAID_OPTIONS__ && AvatarPattern && sub.avatarStyle && <Suspense fallback={null}><AvatarPattern styleId={sub.avatarStyle} /></Suspense>}
               {avatarLetter(sub.nickname)}
             </span>
             <div className="rr-main">
@@ -263,6 +298,7 @@ export default function ReplyItem({ reply, onReply, onLike, onDelete, onHide, en
       style={enterStyle}
     >
       <span className={`rr-avatar tone-${avatarTone(reply.nickname)}`} aria-hidden="true">
+        {__PAID_OPTIONS__ && AvatarPattern && reply.avatarStyle && <Suspense fallback={null}><AvatarPattern styleId={reply.avatarStyle} /></Suspense>}
         {avatarLetter(reply.nickname)}
       </span>
 

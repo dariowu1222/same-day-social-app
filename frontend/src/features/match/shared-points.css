@@ -1,0 +1,19 @@
+/* 你們今天的共同點（UI 規格 S16）。只有付費分支會載入。 */
+
+.shared-points { display: grid; gap: 6px; margin: 12px 0 0; }
+.shared-points ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; line-height: 1.6; color: var(--theme-text); }
+
+.shared-points-link {
+  display: block;
+  margin: 12px auto 0;
+  padding: 6px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

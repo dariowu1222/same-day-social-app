@@ -1,10 +1,15 @@
-import { useRef, useState, type MouseEvent } from 'react'
+import { lazy, Suspense, useRef, useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { createRant } from './api'
 import HashtagInput from '../../shared/ui/HashtagInput'
 import PostMediaInput, { EMPTY_POST_MEDIA, type PostMediaState } from './PostMediaInput'
 import { DEFAULT_RANT_MODE, RANT_MODES } from './rantModes'
+
+// 付費分支：Plus 的寫作引導（UI 規格 S15）。主線建置時這行連同元件整個被拿掉
+const WritingPrompts = __PAID_OPTIONS__ ? lazy(() => import('./WritingPrompts')) : null
+
+const PLACEHOLDER = '今天有點卡住的事，說出來就好'
 
 export default function RantNewPostPage() {
   const { user } = useAuth()
@@ -17,6 +22,7 @@ export default function RantNewPostPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const textRef = useRef<HTMLTextAreaElement>(null)
+  const [prompt, setPrompt] = useState<{ id: string; text: string } | null>(null)
 
   const canSubmit = content.trim() !== '' && !submitting
 
@@ -76,13 +82,18 @@ export default function RantNewPostPage() {
       <div className="new-post-body">
         {error && <p className="notice">{error}</p>}
 
+        {__PAID_OPTIONS__ && WritingPrompts && (
+          <Suspense fallback={null}>
+            <WritingPrompts selected={prompt?.id ?? null} onPick={(p) => { setPrompt(p); textRef.current?.focus() }} />
+          </Suspense>
+        )}
         <div className="post-input-block">
           <textarea
             ref={textRef}
             rows={5}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="今天有點卡住的事，說出來就好"
+            placeholder={prompt?.text ?? PLACEHOLDER}
             autoFocus
           />
           <div className="post-input-toolbar">

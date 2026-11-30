@@ -1,0 +1,25 @@
+/*
+ * 樹洞分身造型的紋樣層（UI 規格 S18）。只有付費分支會載入。
+ * 父層建立自己的堆疊層，紋樣 z-index -1：畫在底色之上、首字之下。
+ */
+
+:is(.rc-avatar, .rr-avatar, .ap-avatar):has(> .avatar-pattern) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.avatar-pattern {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* 透明度加在整組上，交疊的線不會疊出深色 */
+.avatar-pattern-lines { opacity: 0.22; }
+.avatar-pattern-fill { opacity: 0.14; }
+[data-theme="dark"] .avatar-pattern-lines { opacity: 0.3; }
+[data-theme="dark"] .avatar-pattern-fill { opacity: 0.2; }

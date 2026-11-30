@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ChevronRight, Palette, Bell, UserCircle, Shield, Ban, HelpCircle, LogOut,
-  Sun, Moon, Smartphone, ShieldCheck, FileText, Lock,
+  Sun, Moon, Smartphone, ShieldCheck, FileText, Lock, CreditCard, Sparkles,
 } from 'lucide-react'
 import { checkIsAdmin } from '../../shared/admin/api'
 import { useAuth } from '../auth/AuthContext'
@@ -112,6 +112,10 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
+        {/* 付費分支：外觀與造型（UI 規格 S17） */}
+        {__PAID_OPTIONS__ && (
+          <SettingRow Icon={Sparkles} seatBg="#fdf0e4" iconColor="#c88a3c" title="主題配色與造型" desc="配色、樹洞分身造型" onClick={() => navigate('/appearance')} />
+        )}
       </section>
 
       {/* 帳號與安全 */}
@@ -119,6 +123,10 @@ export default function SettingsPage() {
       <section className="set-card">
         <SettingRow Icon={Bell} seatBg="#e9f2ec" iconColor="#4a8a62" title="通知" desc="推播、聊天與樹洞回應提醒" onClick={() => navigate('/settings/notifications')} />
         <SettingRow Icon={UserCircle} seatBg="#eef0f6" iconColor="#5a70a8" title="帳號" desc="Email、密碼、綁定的登入方式" onClick={() => navigate('/account')} />
+        {/* 付費分支：方案與訂閱（UI 規格 S8，放在「帳號」下方，最多兩層就走得到取消） */}
+        {__PAID_OPTIONS__ && (
+          <SettingRow Icon={CreditCard} seatBg="#fbe9e3" iconColor="#c9502f" title="方案與訂閱" desc="同頻 Plus、恢復購買" onClick={() => navigate('/settings/plan')} />
+        )}
         <SettingRow Icon={Shield} seatBg="#f6ecf0" iconColor="#a85a80" title="隱私" desc="誰能看到我、資料使用" onClick={() => navigate('/settings/privacy')} />
         <SettingRow Icon={Ban} seatBg="#f0ebe3" iconColor="#8a7a6a" title="封鎖名單" desc="已封鎖的人" onClick={() => navigate('/security')} />
       </section>

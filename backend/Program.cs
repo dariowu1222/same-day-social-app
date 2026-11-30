@@ -29,11 +29,26 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 // 觀測性：Serilog 結構化日誌 + OpenTelemetry 追蹤/指標（OTLP 匯出，後端可換）
 builder.AddAppObservability();
 
-builder.Services.AddControllers()
+// 付費功能的總開關。預設關閉：關閉時付費 API 不註冊、行為與 main 完全相同。
+var paidOptions = builder.Configuration
+    .GetSection(SameDaySocialApp.Application.Billing.PaidOptionsOptions.SectionName)
+    .Get<SameDaySocialApp.Application.Billing.PaidOptionsOptions>()
+    ?? new SameDaySocialApp.Application.Billing.PaidOptionsOptions();
+
+builder.Services.AddControllers(options =>
+    {
+        // 樹洞貼文帶上作者的分身造型。只在付費功能開啟時掛上，關閉時回應跟 main 一模一樣。
+        if (paidOptions.Enabled)
+        {
+            options.Filters.AddService<SameDaySocialApp.Application.Billing.RantAppearanceResultFilter>();
+        }
+    })
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
-    });
+    })
+    .ConfigureApplicationPartManager(manager =>
+        SameDaySocialApp.Application.Billing.PaidOptionsControllerFeatureProvider.Install(manager, paidOptions));
 // builder.Services.AddOpenApi(); // requires .NET 9+
 builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp"));
 builder.Services.Configure<BrevoOptions>(builder.Configuration.GetSection("Brevo"));
@@ -90,6 +105,10 @@ builder.Services.AddCors(options =>
 });
 
 var databaseConnectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+// 付費功能用假金流時只准連本機：正式連線字串在 User Secrets 裡，每個 worktree 都讀得到
+// （見 PaidOptionsSafety）。付費功能關閉時這行什麼都不做。
+SameDaySocialApp.Application.Billing.PaidOptionsSafety.EnsureFakePaymentsStayLocal(
+    builder.Configuration, databaseConnectionString);
 // 正式環境必須有 DB；不允許靜默退回 JSON 檔案儲存（無鎖、不跨節點、redeploy 會遺失）
 if (string.IsNullOrWhiteSpace(databaseConnectionString) && !builder.Environment.IsDevelopment())
 {
@@ -171,6 +190,25 @@ builder.Services.AddScoped<SameDaySocialApp.Application.Services.ReportService>(
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.AdminUserService>();
 // 後台的 AI 用量分頁。只讀 ai_usage_logs，沒建表時整頁會是 0 而不會炸。
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.AiUsageService>();
+
+// 付費功能。服務一律註冊（沒人呼叫就不會碰資料庫），API 只在開關打開時存在。
+builder.Services.Configure<SameDaySocialApp.Application.Billing.PaidOptionsOptions>(
+    builder.Configuration.GetSection(SameDaySocialApp.Application.Billing.PaidOptionsOptions.SectionName));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton(SameDaySocialApp.Application.Billing.BillingCatalog.Default);
+// 假金流只在假金流設定下啟用；其他設定在真的 Google Play 驗證者接上之前一律拒絕（見 PurchaseVerifiers）
+builder.Services.AddSingleton(SameDaySocialApp.Application.Billing.PurchaseVerifiers.For(paidOptions));
+builder.Services.AddScoped<SameDaySocialApp.Application.Billing.BillingService>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Billing.EntitlementService>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Services.RantGratitudeService>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Review.ReviewService>();
+// AI 月回顧目前只有不連網路的版本。接 OpenAI 要等隱私權政策揭露第三方 AI 處理之後（見 OfflineMonthReviewer）。
+builder.Services.AddSingleton<SameDaySocialApp.Application.Review.IAiMonthReviewer,
+    SameDaySocialApp.Application.Review.OfflineMonthReviewer>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Services.DataExportService>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Services.ProfileLookup>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Billing.AppearanceService>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Billing.RantAppearanceResultFilter>();
 builder.Services.AddSingleton<SameDaySocialApp.Application.Services.AdminAccessService>();
 // 帳號狀態的即時判斷（封鎖／停權要能當場生效，而不是等 token 過期）
 builder.Services.AddMemoryCache();

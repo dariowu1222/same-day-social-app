@@ -30,6 +30,46 @@ public static class SafetyLexicon
     public static readonly string[] BlockPii = { ${csArr(lex.moderation.blockPii)} };
     public static readonly string[] BlockViolence = { ${csArr(lex.moderation.blockViolence)} };
     public static readonly string[] WarnEmotion = { ${csArr(lex.moderation.warnEmotion)} };
+
+    /// <summary>可能跟自傷有關的字詞。只用來收斂提示（例如不顯示道謝卡），不是危機偵測。</summary>
+    public static readonly string[] SelfHarm = { ${csArr(lex.selfHarm.zh)} };
+    public static readonly string[] SelfHarmEn = { ${csArr(lex.selfHarm.en)} };
+
+    /// <summary>簡體字逐字轉繁體的對照（企劃定稿，只涵蓋詞表裡會出現的字）。只用來比對，不寫回原文。</summary>
+    private static readonly Dictionary<char, char> SimplifiedToTraditional = new()
+    {
+        ${Object.entries(lex.selfHarm.simplifiedMap).map(([s, t]) => `['${s}'] = '${t}'`).join(', ')},
+    };
+
+    private static readonly string[] SelfHarmNormalized =
+        SelfHarm.Concat(SelfHarmEn).Select(NormalizeForMatch).Distinct().ToArray();
+
+    /// <summary>
+    /// 比對前先正規化（企劃定稿）：去掉空白與標點、簡體逐字轉繁體、英文轉小寫——
+    /// 「想 死」「想.死」「自杀」「KMS」「kill myself」都抓得到。
+    /// </summary>
+    public static bool MentionsSelfHarm(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        var normalized = NormalizeForMatch(text);
+        return SelfHarmNormalized.Any(word => normalized.Contains(word, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 先做 NFKC（全形英數「ＫＭＳ」轉成半形），再只留字母、數字與中日韓文字，
+    /// 其他（空白含全形空白、標點、表情、符號）全部拿掉；簡體字照對照表轉繁體，英文轉小寫。
+    /// </summary>
+    public static string NormalizeForMatch(string text)
+    {
+        var folded = text.Normalize(System.Text.NormalizationForm.FormKC);
+        var builder = new System.Text.StringBuilder(folded.Length);
+        foreach (var ch in folded)
+        {
+            if (!char.IsLetterOrDigit(ch)) continue;
+            builder.Append(SimplifiedToTraditional.TryGetValue(ch, out var traditional) ? traditional : char.ToLowerInvariant(ch));
+        }
+        return builder.ToString();
+    }
 }
 `
 writeFileSync(resolve(repo, 'backend/Application/Services/SafetyLexicon.cs'), cs)

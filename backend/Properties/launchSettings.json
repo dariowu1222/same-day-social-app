@@ -23,6 +23,16 @@
         "ASPNETCORE_HOSTINGSTARTUPASSEMBLIES": "Microsoft.AspNetCore.SpaProxy"
       }
     },
+    "paid-local": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5100",
+      "commandLineArgs": "--ConnectionStrings:DefaultConnection= --PaidOptions:Enabled=true --PaidOptions:Provider=Fake --Storage:JsonDataPath=Data.paid-local --Media:ServiceKey= --Smtp:Password= --Brevo:ApiKey= --Ai:ApiKey= --Push:FirebaseServiceAccountJsonBase64=",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
     "device": {
       "commandName": "Project",
       "dotnetRunMessages": true,

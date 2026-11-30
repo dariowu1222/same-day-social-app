@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.RateLimiting;
 using SameDaySocialApp.Application.Dto;
 using SameDaySocialApp.Application.Services;
@@ -34,9 +35,22 @@ public sealed class RantsController(RantService rantService, MediaUrlPolicy medi
     public ActionResult<ApiResponse<RantPost>> GetOne(string rantId)
     {
         var post = rantService.GetPost(rantId, CallerId);
-        return post == null
-            ? NotFound(ApiResponse<RantPost>.Fail("RANT_NOT_FOUND", "找不到這篇樹洞文章"))
-            : ApiResponse<RantPost>.Ok(Mine(post));
+        if (post == null)
+        {
+            return NotFound(ApiResponse<RantPost>.Fail("RANT_NOT_FOUND", "找不到這篇樹洞文章"));
+        }
+
+        Mine(post);
+
+        // 付費分支的感謝與收藏（免費功能，但跟付費功能同一個開關）：只有開關打開時才補欄位。
+        // 關閉時什麼都不加，欄位是 null、不會出現在 JSON 裡，回應跟 main 一模一樣。
+        var services = HttpContext?.RequestServices;
+        if (services?.GetService<IOptions<SameDaySocialApp.Application.Billing.PaidOptionsOptions>>()?.Value.Enabled == true)
+        {
+            services.GetRequiredService<RantGratitudeService>().Decorate(post, CallerId);
+        }
+
+        return ApiResponse<RantPost>.Ok(post);
     }
 
     [Authorize]

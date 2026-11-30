@@ -1,0 +1,280 @@
+/*
+ * 回顧頁（付費分支）。只被付費畫面 import，主線建置時不會進到包裡。
+ * 不用細折線：起伏用一排圓點或厚實的長條（UI 規格 S13）。不用鎖頭圖示。
+ */
+
+.review-page { padding-bottom: 40px; }
+
+.review-section {
+  display: grid;
+  gap: 12px;
+  margin: 12px 16px 0;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--theme-card-bg);
+}
+
+.review-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-section-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--theme-title);
+}
+
+.review-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--theme-muted);
+  line-height: 1.6;
+}
+
+.review-link {
+  background: none;
+  border: 0;
+  padding: 4px;
+  font: inherit;
+  font-weight: 700;
+  color: #c9502f;
+  cursor: pointer;
+}
+
+.review-dots {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.review-day {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.review-day:disabled { cursor: default; }
+
+.review-dot {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.review-day.is-empty .review-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 2.5px var(--theme-muted);
+}
+
+/* 夜間同一組顏色，透明度 70%（UI 規格 S13） */
+[data-theme="dark"] .review-dot,
+[data-theme="dark"] .review-bar,
+[data-theme="dark"] .review-month-mood,
+[data-theme="dark"] .review-year-cell { opacity: 0.7; }
+[data-theme="dark"] .review-day.is-empty .review-dot,
+[data-theme="dark"] .review-year-cell.is-empty { opacity: 1; }
+
+.review-entry-mood { margin: 0; font-weight: 800; }
+
+.review-day.is-open .review-dot { transform: translateY(-2px); box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18); }
+
+.review-dot.is-skeleton {
+  background: var(--theme-tag-bg);
+  box-shadow: none;
+  justify-self: center;
+}
+
+.review-day-label { font-size: 11px; color: var(--theme-muted); }
+
+.review-entries {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--theme-tag-bg);
+}
+
+.review-entry { margin: 0; line-height: 1.7; white-space: pre-wrap; }
+
+.review-empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  color: var(--theme-muted);
+}
+
+.review-empty p { margin: 0; }
+.review-empty .keycap-btn { width: auto; padding: 0 20px; height: 44px; }
+
+/* ── 霧面：免費使用者看到的 Plus 區塊 ── */
+
+.review-frost {
+  position: relative;
+  min-height: 96px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.review-frost-blur {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  filter: blur(6px);
+  opacity: 0.55;
+}
+
+.review-frost-blur .review-dot { width: 24px; height: 24px; box-shadow: none; }
+
+.review-frost-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  font-weight: 700;
+  color: var(--theme-text);
+}
+
+/* ── 起伏 ── */
+
+.review-ranges {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--theme-tag-bg);
+}
+
+.review-ranges button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-muted);
+  cursor: pointer;
+}
+
+.review-ranges button.is-on { background: var(--theme-card-bg); color: var(--theme-text); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08); }
+
+.review-series {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  align-items: end;
+  height: 56px;
+}
+
+.review-bar {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.review-bar.is-empty { background: var(--theme-divider) !important; height: 30%; }
+
+.review-events {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  line-height: 1.6;
+}
+
+/* ── 每月心情卡、年冊 ── */
+
+.review-months { display: grid; gap: 10px; }
+
+.review-month-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--theme-tag-bg);
+}
+
+.review-month-title { margin: 0; font-weight: 800; }
+.review-month-text { margin: 0; line-height: 1.6; }
+
+.review-month-mood {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.review-year { display: grid; gap: 10px; }
+
+.review-year-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.review-year-cell {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.review-year-cell.is-empty { background: transparent !important; box-shadow: inset 0 0 0 2.5px var(--theme-muted); }
+
+/* ── AI 月回顧 ── */
+
+.review-switch {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--theme-divider);
+  cursor: pointer;
+}
+
+.review-switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+  transition: transform 0.15s ease;
+}
+
+.review-switch.is-on { background: #4caf7d; }
+.review-switch.is-on span { transform: translateX(20px); }
+
+.review-ai { display: grid; gap: 6px; }
+.review-ai-text { margin: 0; line-height: 1.8; }
+
+.review-consent { display: grid; gap: 10px; }
+.review-consent p { margin: 0; line-height: 1.7; }
+
+.review-footer {
+  display: flex;
+  justify-content: center;
+  padding: 20px 16px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review-switch span { transition: none; }
+}

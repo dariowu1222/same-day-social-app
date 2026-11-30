@@ -1,0 +1,53 @@
+/* 樹洞寫作引導（UI 規格 S15）。只有付費分支會載入。 */
+
+.wp { display: grid; gap: 8px; margin-bottom: 10px; }
+
+.wp-head { display: flex; justify-content: space-between; align-items: center; }
+.wp-title { font-size: 13px; font-weight: 800; color: var(--theme-muted); }
+
+.wp-toggle {
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-muted);
+  cursor: pointer;
+}
+
+.wp-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: none;
+}
+.wp-row::-webkit-scrollbar { display: none; }
+
+.wp-item { display: flex; align-items: center; gap: 8px; flex: none; }
+
+.wp-group {
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--theme-title);
+  white-space: nowrap;
+}
+
+.wp-chip {
+  flex: none;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--theme-card-bg);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08), inset 0 0 0 1.5px var(--theme-card-border);
+  font: inherit;
+  font-size: 14px;
+  color: var(--theme-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.wp-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), inset 0 0 0 1.5px var(--theme-card-border); }
+.wp-chip.is-on { background: var(--theme-btn); color: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15); }

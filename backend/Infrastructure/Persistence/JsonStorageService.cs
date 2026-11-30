@@ -13,11 +13,26 @@ public sealed class JsonStorageService
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public JsonStorageService(IWebHostEnvironment environment)
+    public const string DataPathKey = "Storage:JsonDataPath";
+
+    /// <summary>
+    /// 檔案模式的資料夾。預設是 backend/Data（跟以前一樣）；可以用 Storage:JsonDataPath 指到別的地方，
+    /// 相對路徑以 ContentRoot 為準。
+    ///
+    /// 為什麼要能改：backend/Data 底下的 json 有進 git，付費分支用檔案模式測試時，
+    /// 假購買與測試帳號會直接寫進受追蹤的檔案，很容易跟著 commit 合回 main（品管 2026-11-29）。
+    /// paid-local 腳本把它指到不受追蹤的 Data.paid-local。
+    /// </summary>
+    public JsonStorageService(IWebHostEnvironment environment, IConfiguration? configuration = null)
     {
-        dataPath = Path.Combine(environment.ContentRootPath, "Data");
+        var configured = configuration?[DataPathKey];
+        dataPath = string.IsNullOrWhiteSpace(configured)
+            ? Path.Combine(environment.ContentRootPath, "Data")
+            : Path.GetFullPath(configured, environment.ContentRootPath);
         Directory.CreateDirectory(dataPath);
     }
+
+    public string DataPath => dataPath;
 
     public List<T> ReadCollection<T>(string name)
     {

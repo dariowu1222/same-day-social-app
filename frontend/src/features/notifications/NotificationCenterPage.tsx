@@ -65,6 +65,10 @@ export default function NotificationCenterPage() {
     // 先前這裡只認得 rant，點下去會跳回首頁，等於通知沒有作用。
     else if (n.linkType === 'chat' && n.linkId) navigate(`/chat?room=${encodeURIComponent(n.linkId)}`)
     else if (n.linkType === 'chat') navigate('/chat')
+    // 付費分支：收到感謝 → 感謝列表並展開那一則；試用提醒 → 方案管理；匯出好了 → 隱私頁
+    else if (__PAID_OPTIONS__ && n.linkType === 'thanks') navigate(`/thanks${n.linkId ? `?focus=${encodeURIComponent(n.linkId)}` : ''}`)
+    else if (__PAID_OPTIONS__ && n.linkType === 'billing') navigate('/settings/plan')
+    else if (__PAID_OPTIONS__ && n.linkType === 'data_export') navigate('/settings/privacy')
     else navigate('/')
   }
 

@@ -73,6 +73,21 @@ public sealed class RantPost
     public int ReportCount { get; set; }
 
     public List<RantReply> Replies { get; set; } = [];
+
+    /// <summary>
+    /// 「這篇有 N 個人回應了你」的 N：回應這篇的不同人數。只有發文者本人、而且付費功能
+    /// （這一整組，含免費的感謝）開啟時才有值；其他時候是 null，不會出現在 JSON 裡。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? CaughtByCount { get; set; }
+
+    /// <summary>要不要顯示那張卡。由後端判斷（24 小時、檢舉、自傷相關詞、收起過），前端照做。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowCaughtCard { get; set; }
+
+    /// <summary>作者套用的樹洞分身造型。用預設款、或付費功能關閉時是 null，不出現在 JSON。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AvatarStyle { get; set; }
 }
 
 public sealed class RantReply
@@ -109,4 +124,16 @@ public sealed class RantReply
     public int LikeCount { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public List<RantReply> Replies { get; set; } = [];
+
+    /// <summary>發文者謝過這則了沒。只有發文者本人、付費功能開啟時才有值，其他時候不出現在 JSON。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ThankedByMe { get; set; }
+
+    /// <summary>我收藏了這則沒。同上。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? BookmarkedByMe { get; set; }
+
+    /// <summary>回應者套用的樹洞分身造型。同 RantPost.AvatarStyle。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AvatarStyle { get; set; }
 }

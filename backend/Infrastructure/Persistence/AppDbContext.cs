@@ -35,6 +35,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AiUsageLogRecord> AiUsageLogs => Set<AiUsageLogRecord>();
     public DbSet<AppSettingRecord> AppSettings => Set<AppSettingRecord>();
 
+    /// <summary>付費功能的購買紀錄。表還沒在正式資料庫建立；付費功能關閉時沒有程式碰它。</summary>
+    public DbSet<PurchaseRecord> Purchases => Set<PurchaseRecord>();
+
+    // 樹洞的感謝、收藏、收起卡片。表還沒在正式資料庫建立；付費功能關閉時沒有程式碰它們。
+    public DbSet<RantReplyThankRecord> RantReplyThanks => Set<RantReplyThankRecord>();
+    public DbSet<RantReplyBookmarkRecord> RantReplyBookmarks => Set<RantReplyBookmarkRecord>();
+    public DbSet<RantCardDismissalRecord> RantCardDismissals => Set<RantCardDismissalRecord>();
+
+    /// <summary>回顧成品（每月心情卡、年度回顧冊）。表還沒在正式資料庫建立。</summary>
+    public DbSet<ReviewArtifactRecord> ReviewArtifacts => Set<ReviewArtifactRecord>();
+
+    /// <summary>每個人目前套用的外觀。表還沒在正式資料庫建立。</summary>
+    public DbSet<UserAppearanceRecord> UserAppearances => Set<UserAppearanceRecord>();
+
+    // AI 月回顧的同意紀錄、原始資料匯出。表還沒在正式資料庫建立。
+    public DbSet<AiReviewConsentRecord> AiReviewConsents => Set<AiReviewConsentRecord>();
+    public DbSet<DataExportRecord> DataExports => Set<DataExportRecord>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

@@ -1,8 +1,11 @@
-import { useState, useEffect, useCallback } from 'react'
+import { lazy, Suspense, useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { getSettings, updateSettings, type UserSetting } from '../auth/api'
+
+// 付費分支：匯出我的資料（UI 規格 S24，免費）。主線建置時這行連同元件整個被拿掉
+const ExportDataRow = __PAID_OPTIONS__ ? lazy(() => import('../export/ExportDataRow')) : null
 
 const DEFAULTS: UserSetting = {
   profilePublic: true, pauseMatching: false,
@@ -58,6 +61,7 @@ export default function PrivacySettingsPage() {
         <p className="account-danger-note">
           你的資料僅用於配對與服務運作，不會販售給第三方。刪除帳號可在「帳號」頁操作
         </p>
+        {__PAID_OPTIONS__ && ExportDataRow && <Suspense fallback={null}><ExportDataRow /></Suspense>}
       </section>
     </div>
   )

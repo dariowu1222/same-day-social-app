@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react"
+import { lazy, Suspense, useState, useEffect, useRef } from "react"
 import { Plus, X, Check, LocateFixed, Bell, Settings, ChevronRight } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
@@ -15,6 +15,9 @@ import {
 } from "./profileFields"
 import { locateMyArea } from "../../shared/geo/locate"
 import { locateFailureCopy } from "./locationCopy"
+
+const MeGratitudeSection = __PAID_OPTIONS__ ? lazy(() => import("../gratitude/MeGratitudeSection")) : null
+const MePlanCard = __PAID_OPTIONS__ ? lazy(() => import("../plus/MePlanCard")) : null
 
 const INTEREST_OPTIONS = [
   "咖啡", "散步", "電影", "音樂", "閱讀", "料理",
@@ -496,6 +499,13 @@ export default function ProfilePage() {
             )}
           </section>
 
+          {/* 付費分支：方案卡（UI 規格 S7），個人卡片下方、照片這類設定區塊上方。主線建置時整段被拿掉 */}
+          {__PAID_OPTIONS__ && MePlanCard && user && (
+            <Suspense fallback={null}>
+              <MePlanCard userId={user.userId} />
+            </Suspense>
+          )}
+
           {!loading && photos.length === 0 && (
             <div className="me-photo-prompt">
               <div>
@@ -520,6 +530,13 @@ export default function ProfilePage() {
             <SectionRow title="關於我" desc="自我介紹、興趣、個性、外貌" onClick={() => openSection('about')} />
             <SectionRow title="配對偏好" desc="想認識誰、年齡、距離" onClick={() => openSection('prefs')} />
           </section>
+
+          {/* 付費分支：樹洞裡的你（接住數、回顧、收到的感謝、收藏）。主線建置時整段被拿掉 */}
+          {__PAID_OPTIONS__ && MeGratitudeSection && (
+            <Suspense fallback={null}>
+              <MeGratitudeSection />
+            </Suspense>
+          )}
         </>
       )}
 

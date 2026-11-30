@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MessageCircle, HeartHandshake, X, ArrowUp, ChevronDown } from 'lucide-react'
 import ReportSheet from '../report/ReportSheet'
@@ -15,6 +15,9 @@ import { COMPOSE_HINTS, QUICK_REPLIES, getHintSeenSet, markHintSeen, appendQuick
 import { MODE_LABELS } from './rantModes'
 import { avatarLetter, avatarTone } from './rantAvatar'
 import { timeAgo } from '../../shared/lib/timeAgo'
+
+// 付費分支：作者套用的樹洞分身造型紋樣。主線建置時這行連同元件整個被拿掉
+const AvatarPattern = __PAID_OPTIONS__ ? lazy(() => import('../appearance/AvatarPattern')) : null
 
 // 展開後先給幾則第一層回應，其餘就地「再看 N 則」。
 // 不一次全攤開：一篇熱門貼文有五十則的話，底下的人會被整個埋掉。
@@ -228,6 +231,7 @@ export default function RantPostCard({
       {/* 標題列（點擊進詳細頁）*/}
       <header className="rc-head">
         <button type="button" className={`rc-avatar tone-${avatarTone(post.nickname)}`} onClick={goDetail} aria-label="看這篇貼文">
+          {__PAID_OPTIONS__ && AvatarPattern && post.avatarStyle && <Suspense fallback={null}><AvatarPattern styleId={post.avatarStyle} /></Suspense>}
           {avatarLetter(post.nickname)}
         </button>
         <div className="rc-who" onClick={goDetail}>

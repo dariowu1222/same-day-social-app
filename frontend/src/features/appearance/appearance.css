@@ -1,0 +1,231 @@
+/*
+ * 外觀頁（UI 規格 S17、S18）。只有付費分支會載入。
+ * 有厚度的卡片與按鈕，不用細線。
+ */
+
+.ap-page { padding-bottom: 40px; }
+
+/* 樹洞頭像的三種底色只定義在樹洞頁裡（15-rant-card.css），外觀頁照抄同一組，預覽才會跟樹洞上一樣 */
+.ap-page,
+.ap-preview,
+.ap-pay-mask {
+  --rc-tone-a-bg: #fbe3d8;
+  --rc-tone-a-fg: #a8401f;
+  --rc-tone-b-bg: #e3f1e9;
+  --rc-tone-b-fg: #2a5c44;
+  --rc-tone-c-bg: #fbebc8;
+  --rc-tone-c-fg: #7a5510;
+}
+
+[data-theme="dark"] .ap-page,
+[data-theme="dark"] .ap-preview,
+[data-theme="dark"] .ap-pay-mask {
+  --rc-tone-a-bg: rgba(224, 112, 76, 0.26);
+  --rc-tone-a-fg: #f0a184;
+  --rc-tone-b-bg: rgba(120, 200, 170, 0.22);
+  --rc-tone-b-fg: #9fdcc4;
+  --rc-tone-c-bg: rgba(230, 190, 90, 0.22);
+  --rc-tone-c-fg: #e9cf8a;
+}
+
+.ap-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 8px 16px 0;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--theme-tag-bg);
+  overflow-x: auto;
+}
+
+.ap-tabs button {
+  flex: 1 0 auto;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ap-tabs button.is-on { background: var(--theme-card-bg); color: var(--theme-text); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08); }
+
+.ap-note { margin: 12px 16px 0; font-size: 14px; line-height: 1.6; color: var(--theme-muted); }
+
+.ap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin: 12px 16px 0;
+}
+
+.ap-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 12px 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--theme-card-bg);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.08);
+  font: inherit;
+  color: var(--theme-text);
+  cursor: pointer;
+}
+
+.ap-card:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.08); }
+
+.ap-card-name { font-weight: 800; font-size: 14px; text-align: center; }
+
+.ap-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--theme-tag-bg);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--theme-muted);
+}
+
+.ap-badge.is-on { background: var(--theme-btn); color: #fff; }
+.ap-badge.is-price { color: var(--theme-text); }
+.ap-badge.is-new { color: var(--theme-title); }
+
+/* 分身付費批：整批一張，佔滿一列 */
+.ap-batch { grid-column: 1 / -1; }
+.ap-batch-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.ap-batch-free { margin: 0; font-size: 13px; line-height: 1.5; color: var(--theme-muted); text-align: center; }
+
+/* 主題預覽卡：日夜並排，各半張 */
+.ap-theme {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  height: 84px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.ap-theme-big { height: 160px; }
+
+.ap-theme-half {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 6px;
+  padding: 10px 8px;
+  background: var(--theme-bg);
+}
+
+.ap-theme-card { border-radius: 8px; background: var(--theme-card-bg); box-shadow: inset 0 0 0 1.5px var(--theme-card-border); }
+.ap-theme-btn { height: 16px; border-radius: 8px; background: var(--theme-btn); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }
+
+/* 分身頭像：跟樹洞貼文頭像同樣大小，大圖給預覽 */
+.ap-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ap-card .ap-avatar { width: 56px; height: 56px; font-size: 22px; }
+.ap-batch .ap-avatar { width: 48px; height: 48px; font-size: 19px; }
+.ap-avatar.is-big { width: 120px; height: 120px; font-size: 46px; }
+
+.ap-plain {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 84px;
+  border-radius: 12px;
+  background: var(--theme-tag-bg);
+  font-weight: 700;
+  color: var(--theme-muted);
+}
+
+/* ── 全螢幕預覽 ── */
+
+.ap-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--theme-bg);
+  color: var(--theme-text);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.ap-preview-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+
+.ap-preview-body {
+  overflow-y: auto;
+  padding: 8px 16px 16px;
+  background: var(--theme-bg);
+  color: var(--theme-text);
+}
+
+.ap-preview-actions {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.ap-big { display: grid; place-items: center; padding: 24px 0; }
+
+.ap-fake { display: grid; gap: 10px; }
+.ap-fake-title { margin: 0; font-size: 20px; font-weight: 800; color: var(--theme-title); }
+.ap-fake-card {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--theme-card-bg);
+  box-shadow: inset 0 0 0 1.5px var(--theme-card-border);
+}
+.ap-fake-card p { margin: 6px 0 0; line-height: 1.6; }
+.ap-fake-tag { padding: 2px 8px; border-radius: 999px; background: var(--theme-tag-bg); font-size: 12px; color: var(--theme-muted); }
+.ap-fake-btn {
+  justify-self: center;
+  padding: 10px 28px;
+  border-radius: 14px;
+  background: var(--theme-btn);
+  color: #fff;
+  font-weight: 800;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+}
+
+.ap-fake-reply {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--theme-card-bg);
+}
+.ap-fake-name { margin: 0; font-weight: 800; }
+.ap-fake-style { margin-left: 8px; font-size: 12px; font-weight: 700; color: var(--theme-muted); }
+.ap-fake-text { margin: 4px 0 0; line-height: 1.6; }
+
+/* ── 購買確認 ── */
+
+.ap-pay-mask { z-index: 70; }
+.ap-rows { display: grid; gap: 8px; margin: 0; }
+.ap-row { display: flex; justify-content: space-between; gap: 12px; }
+.ap-row dt { color: var(--theme-muted); }
+.ap-row dd { margin: 0; font-weight: 700; text-align: right; }
+.ap-rows + .ap-note, .report-body .ap-note { margin: 12px 0 0; }
+.ap-test { display: grid; gap: 8px; margin-top: 14px; padding: 12px; border-radius: 14px; background: var(--theme-tag-bg); }
+.ap-test p { margin: 0; font-size: 13px; font-weight: 700; color: var(--theme-muted); }
+.ap-processing { text-align: center; padding: 32px 0; font-weight: 700; }
+.ap-fail-title { margin: 0 0 6px; font-weight: 800; font-size: 16px; }

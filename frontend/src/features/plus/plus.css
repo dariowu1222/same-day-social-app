@@ -1,0 +1,457 @@
+/*
+ * 同頻 Plus 的畫面（付費分支）。只被付費畫面 import，主線建置時不會進到包裡。
+ * Plus 漸層只用在三個地方：PlusMark、方案卡邊框、購買主按鈕（UI 規格 0.3）。
+ */
+
+.plus-page {
+  min-height: 100%;
+  padding-bottom: 140px; /* 固定在底部的主按鈕 */
+}
+
+.plus-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 8px 0;
+}
+
+.plus-skip {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--theme-muted);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.plus-hero {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 24px 20px;
+  text-align: center;
+}
+
+.plus-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--theme-title);
+}
+
+.plus-hero-tagline {
+  margin: 0;
+  color: var(--theme-muted);
+}
+
+.plus-section {
+  display: grid;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.plus-feature {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--theme-card-bg);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.06);
+  text-align: left;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+}
+
+.plus-feature-title {
+  margin: 0;
+  font-weight: 800;
+  font-size: 16px;
+}
+
+.plus-feature-desc,
+.plus-note {
+  margin: 0;
+  color: var(--theme-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.plus-free-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(76, 175, 125, 0.1);
+  line-height: 1.6;
+}
+
+.plus-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.plus-plan {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 16px 14px;
+  border-radius: 18px;
+  border: 2px solid transparent;
+  background: var(--theme-card-bg);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* 選中的方案卡：邊框用 Plus 漸層 */
+.plus-plan.is-selected {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--theme-card-bg), var(--theme-card-bg)) padding-box,
+    linear-gradient(90deg, #c9502f, #4caf7d) border-box;
+}
+
+.plus-plan-price {
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap; /* 「NT$1,190／年」不要把「年」擠到下一行 */
+}
+
+.plus-plan-hint {
+  font-size: 13px;
+  color: var(--theme-muted);
+}
+
+.plus-terms {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--theme-card-bg);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--theme-text);
+}
+
+.plus-terms p { margin: 0; }
+
+.plus-skeleton {
+  height: 92px;
+  border-radius: 18px;
+  background: var(--theme-tag-bg);
+  animation: plusPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes plusPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.plus-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--bottom-nav-height, 0px) + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px 10px;
+  background: var(--theme-bg);
+  z-index: 5;
+}
+
+/* Plus 主按鈕：沿用有厚度的按鈕，只把底色換成漸層 */
+.keycap-btn.plus-cta {
+  background: linear-gradient(90deg, #c9502f, #4caf7d);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), 0 4px 0 #6b4a2a;
+}
+
+.keycap-btn.plus-cta:not(:disabled):active {
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), 0 0 0 #6b4a2a;
+}
+
+.plus-footer-terms {
+  margin: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--theme-text);
+}
+
+.plus-text-btn {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--theme-muted);
+  padding: 10px;
+  cursor: pointer;
+}
+
+.plus-test-banner {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--theme-muted);
+}
+
+/* ── 單項功能介紹卡（S2）── */
+
+.plus-intro {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px 8px 8px;
+}
+
+/* ── 購買面板（S3、S4、S6）── */
+
+.plus-sheet-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.plus-sheet-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.plus-sheet-row dt { color: var(--theme-muted); }
+.plus-sheet-row dd { margin: 0; font-weight: 700; text-align: right; }
+
+.plus-test-zone {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+.plus-test-zone-label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--theme-muted);
+}
+
+.plus-processing {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 28px 0;
+}
+
+.plus-processing .plus-mark-me { animation: plusApproachLeft 1.6s ease-in-out infinite alternate; }
+.plus-processing .plus-mark-them { animation: plusApproachRight 1.6s ease-in-out infinite alternate; }
+
+@keyframes plusApproachLeft { from { transform: translateX(-6px); } to { transform: translateX(2px); } }
+@keyframes plusApproachRight { from { transform: translateX(6px); } to { transform: translateX(-2px); } }
+
+.plus-fail {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0 4px;
+}
+
+.plus-fail-title { margin: 0; font-size: 18px; font-weight: 800; }
+.plus-fail-reason { margin: 0; color: var(--theme-muted); }
+.plus-fail-nocharge { margin: 0; font-weight: 700; }
+
+/* ── 購買成功：交疊過場（S5）三拍 ── */
+
+.plus-success {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
+  background: var(--theme-bg);
+  text-align: center;
+}
+
+.plus-success-title { margin: 0; font-size: 22px; font-weight: 800; }
+.plus-success-sub { margin: 0; color: var(--theme-muted); }
+
+.plus-success-list {
+  display: grid;
+  gap: 8px;
+  width: min(320px, 100%);
+  margin: 4px 0 8px;
+}
+
+.plus-success-actions {
+  display: grid;
+  gap: 4px;
+  width: min(320px, 100%);
+}
+
+/* 第一拍：兩顆圓從左右滑進來 */
+.plus-mark.is-animated .plus-mark-me { animation: plusSlideLeft 0.5s ease-out both; }
+.plus-mark.is-animated .plus-mark-them { animation: plusSlideRight 0.5s ease-out both; }
+/* 第二拍：交疊處由中心往外填上漸層（0.6 秒） */
+.plus-mark.is-animated .plus-mark-overlap {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: plusFill 0.6s ease-out 0.5s both;
+}
+/* 第三拍：定格之後文字淡入 */
+.plus-success .plus-fade { animation: plusFadeIn 0.4s ease-out 1.1s both; }
+
+@keyframes plusSlideLeft { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes plusSlideRight { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes plusFill { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes plusFadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* 減少動態：所有過場直接顯示最後一格 */
+@media (prefers-reduced-motion: reduce) {
+  .plus-mark.is-animated .plus-mark-me,
+  .plus-mark.is-animated .plus-mark-them,
+  .plus-mark.is-animated .plus-mark-overlap,
+  .plus-success .plus-fade,
+  .plus-processing .plus-mark-me,
+  .plus-processing .plus-mark-them,
+  .plus-skeleton {
+    animation: none;
+  }
+}
+
+/* ── 我的頁方案卡（S7）、提示列（S10）、到期卡（S9）── */
+
+.me-plan-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--theme-card-bg);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.06);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.me-plan-card.is-warning { background: rgba(201, 80, 47, 0.12); }
+
+.me-plan-card-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+}
+
+.me-plan-card-title { font-weight: 800; }
+.me-plan-card-desc { font-size: 13px; color: var(--theme-muted); }
+
+.me-plan-wrap {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.plus-notice {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(76, 175, 125, 0.12);
+}
+
+.plus-notice-title { margin: 0; font-weight: 800; }
+.plus-notice-text { margin: 0; font-size: 14px; line-height: 1.6; }
+
+.plus-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.plus-notice-actions .keycap-btn {
+  width: auto;
+  height: 40px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+
+/* ── 管理頁（S8）── */
+
+.plan-manage {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 32px;
+}
+
+.plan-manage-current {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--theme-card-bg);
+}
+
+.plan-manage-current p { margin: 0; }
+.plan-manage-name { font-size: 18px; font-weight: 800; }
+.plan-manage-meta { color: var(--theme-muted); font-size: 14px; }
+
+.plan-manage-list {
+  display: grid;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--theme-card-bg);
+}
+
+.plan-manage-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-manage-item + .plan-manage-item { box-shadow: 0 -1px 0 var(--theme-divider) inset; }
+
+.plan-manage-test {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--theme-tag-bg);
+}
+
+.plan-manage-test p { margin: 0; font-size: 12px; color: var(--theme-muted); }
+
+.plan-manage-test-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.plan-manage-test-buttons button {
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--theme-card-bg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+}

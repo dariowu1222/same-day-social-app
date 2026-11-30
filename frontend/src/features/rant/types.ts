@@ -22,9 +22,22 @@ export type RantReply = {
   /** 後端一直都有送，前端以前沒拿來用。 */
   createdAt?: string
   replies?: RantReply[]
+  // ── 付費分支（感謝、收藏、分身造型）。主線的後端不會送，一律是 undefined ──
+  /** 我（發文者）謝過這則了沒。只有發文者本人才會拿到。 */
+  thankedByMe?: boolean
+  /** 我收藏了這則沒。只有發文者本人才會拿到。 */
+  bookmarkedByMe?: boolean
+  /** 回應者套用的樹洞分身造型。用預設款時不會送。 */
+  avatarStyle?: string
 }
 
 export type RantPost = {
+  // ── 付費分支：「這篇有 N 個人回應了你」與作者的分身造型。主線的後端不會送 ──
+  /** 回應這篇的不同人數。只有發文者本人才會拿到。 */
+  caughtByCount?: number
+  /** 要不要顯示那張卡。後端判斷（24 小時、檢舉、自傷相關詞、收起過），前端照做。 */
+  showCaughtCard?: boolean
+  avatarStyle?: string
   id: string
   /**
    * 這篇是不是我發的。

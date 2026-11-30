@@ -1,0 +1,145 @@
+/*
+ * 樹洞的感謝、收藏、接住數（付費分支）。這支 CSS 只被付費畫面 import，
+ * 主線建置時那些畫面整個被拿掉，這支也不會進到包裡。
+ *
+ * 視覺沿用既有語彙：兩顆圓（珊瑚＝我、綠＝對方），中間一顆小光點借用螢火蟲。
+ * 不用細線分隔，用底色區塊分組；按鈕沿用有厚度的 keycap-btn。
+ */
+
+.caught-card {
+  margin: 12px 16px 4px;
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(201, 80, 47, 0.07);
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.caught-card-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.caught-dot {
+  display: inline-block;
+  border-radius: 50%;
+}
+
+.caught-dot.me,
+.caught-dot.them {
+  width: 18px;
+  height: 18px;
+}
+
+.caught-dot.me { background: #c9502f; }
+.caught-dot.them { background: #4caf7d; }
+
+.caught-dot.glow {
+  width: 6px;
+  height: 6px;
+  background: #5fd4a0;
+  box-shadow: 0 0 8px #5fd4a0;
+}
+
+.caught-card-text {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--theme-title);
+}
+
+.caught-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.caught-card-dismiss {
+  flex: none;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+  padding: 8px 4px;
+  font: inherit;
+  color: var(--theme-muted);
+  cursor: pointer;
+}
+
+/* ── 收到的感謝、收藏列表 ── */
+
+.gratitude-list {
+  display: grid;
+  gap: 10px;
+  padding: 12px 16px 32px;
+}
+
+.gratitude-item {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--theme-card-bg);
+  text-align: left;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+}
+
+button.gratitude-item { cursor: pointer; }
+
+.gratitude-item.is-focused {
+  outline: 2px solid #c9502f;
+  outline-offset: 2px;
+}
+
+.gratitude-item-quote {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.gratitude-item-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--theme-muted);
+}
+
+.gratitude-item-body {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.gratitude-item-gone {
+  margin: 0;
+  color: var(--theme-muted);
+}
+
+.gratitude-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.gratitude-empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--theme-muted);
+}
+
+/* 我的頁「樹洞裡的你」第一行：你接住過 N 個人 */
+.caught-count-row {
+  padding: 14px 0 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.caught-count-row.is-zero {
+  font-weight: 400;
+  color: var(--theme-muted);
+}

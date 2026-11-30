@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import BottomNav, { type PageKey } from '../shared/ui/BottomNav'
@@ -57,6 +57,28 @@ const PrivacySettingsPage = pages.privacy.Page
 const NotificationSettingsPage = pages.notifySettings.Page
 const FeedbackPage = pages.feedback.Page
 const NotificationCenterPage = pages.notifications.Page
+
+// 付費分支的頁面另外放：__PAID_OPTIONS__ 是建置時常數，主線建置時整段與頁面一起被拿掉，
+// 上面那份 pages（也是閒置預載的清單）完全不變。
+const paidPages = __PAID_OPTIONS__
+  ? {
+      thanks: lazyPage(() => import('../features/gratitude/ThanksReceivedPage')),
+      saved: lazyPage(() => import('../features/gratitude/BookmarksPage')),
+      plus: lazyPage(() => import('../features/plus/PlusPlanPage')),
+      plan: lazyPage(() => import('../features/plus/PlanManagePage')),
+      review: lazyPage(() => import('../features/review/ReviewPage')),
+      appearance: lazyPage(() => import('../features/appearance/AppearancePage')),
+    }
+  : null
+const PAID_PROFILE_PATHS = ['/thanks', '/saved', '/review', '/plus', '/appearance']
+const ThanksReceivedPage = paidPages?.thanks.Page
+const BookmarksPage = paidPages?.saved.Page
+const PlusPlanPage = paidPages?.plus.Page
+const PlanManagePage = paidPages?.plan.Page
+const ReviewPage = paidPages?.review.Page
+const AppearancePage = paidPages?.appearance.Page
+// 登入後套上使用者選的主題配色（不畫東西）。主線建置時整行拿掉
+const AppearanceBoot = __PAID_OPTIONS__ ? lazy(() => import('../features/appearance/AppearanceBoot')) : null
 
 function App() {
   const navigate = useNavigate()
@@ -143,6 +165,8 @@ function App() {
       : location.pathname.startsWith('/security') ? 'profile'
       : location.pathname.startsWith('/settings') ? 'profile'
       : location.pathname.startsWith('/notifications') ? 'profile'
+      // 付費分支的頁面都是從「我的」進去的
+      : __PAID_OPTIONS__ && PAID_PROFILE_PATHS.some((p) => location.pathname.startsWith(p)) ? 'profile'
       : 'today')
 
   function setActivePage(page: PageKey) {
@@ -199,11 +223,18 @@ function App() {
           <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
           <Route path="/settings/feedback" element={<FeedbackPage />} />
           <Route path="/notifications" element={<NotificationCenterPage />} />
+          {__PAID_OPTIONS__ && ThanksReceivedPage && <Route path="/thanks" element={<ThanksReceivedPage />} />}
+          {__PAID_OPTIONS__ && BookmarksPage && <Route path="/saved" element={<BookmarksPage />} />}
+          {__PAID_OPTIONS__ && PlusPlanPage && <Route path="/plus" element={<PlusPlanPage />} />}
+          {__PAID_OPTIONS__ && PlanManagePage && <Route path="/settings/plan" element={<PlanManagePage />} />}
+          {__PAID_OPTIONS__ && ReviewPage && <Route path="/review" element={<ReviewPage />} />}
+          {__PAID_OPTIONS__ && AppearancePage && <Route path="/appearance" element={<AppearancePage />} />}
         </Routes>
         </Suspense>
         {!isDetail && <BottomNav activePage={activePage} onChange={setActivePage} chatUnread={totalUnread} />}
       </main>
       {mode === 'night' && <GlobalNightEffects />}
+      {__PAID_OPTIONS__ && AppearanceBoot && <Suspense fallback={null}><AppearanceBoot /></Suspense>}
       <ThemeTransitionOverlay />
       {!onboardingDone && (
         <Suspense fallback={null}>

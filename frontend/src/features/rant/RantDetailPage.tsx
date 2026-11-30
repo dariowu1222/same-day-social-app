@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { MessageCircle, ChevronLeft, HeartHandshake, ArrowUp, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { deleteRant, deleteReply, getRant, hideReply, likeReply, replyRant, understandRant, unhideReply, unlikeRant, unlikeReply } from './api'
 import ReportSheet from '../report/ReportSheet'
-import type { RantPost } from './types'
+import type { RantPost, RantReply } from './types'
 import { postImages, withReplyHidden } from './types'
 import MediaInput, { EMPTY_MEDIA, type MediaState } from '../../shared/ui/MediaInput'
 import PostImageGallery from './PostImageGallery'
@@ -17,6 +17,24 @@ import { timeAgo } from '../../shared/lib/timeAgo'
 import PostMenu from './PostMenu'
 import { COMPOSE_HINTS, QUICK_REPLIES, getHintSeenSet, markHintSeen, appendQuickReply, pickReplyPlaceholder, DEFAULT_REPLY_PLACEHOLDER } from './rantCompose'
 import { MODE_LABELS } from './rantModes'
+
+// 付費分支的畫面一律動態載入：__PAID_OPTIONS__ 是建置時的常數，主線建置時這兩行連同元件整個被拿掉
+const ThanksSheet = __PAID_OPTIONS__ ? lazy(() => import('../gratitude/ThanksSheet')) : null
+const CaughtCard = __PAID_OPTIONS__ ? lazy(() => import('../gratitude/CaughtCard')) : null
+const AvatarPattern = __PAID_OPTIONS__ ? lazy(() => import('../appearance/AvatarPattern')) : null
+
+function flattenAll(replies: RantReply[]): RantReply[] {
+  return replies.flatMap((reply) => [reply, ...flattenAll(reply.replies ?? [])])
+}
+
+/** 把某一則回應的欄位改掉，回傳新的貼文（不動原本那個）。 */
+function withReplyPatch(post: RantPost, replyId: string, patch: Partial<RantReply>): RantPost {
+  const walk = (replies: RantReply[]): RantReply[] =>
+    replies.map((reply) => reply.id === replyId
+      ? { ...reply, ...patch }
+      : { ...reply, replies: reply.replies ? walk(reply.replies) : reply.replies })
+  return { ...post, replies: walk(post.replies) }
+}
 
 // 完整的日期時間。畫面上寫的是「18 分鐘前」，這個放在 title 裡，想知道確切時間的人看得到。
 function formatTime(iso: string) {
@@ -129,6 +147,59 @@ export default function RantDetailPage() {
     }
   }
 
+  // ── 付費分支：謝謝、收藏、「這篇有 N 個人回應了你」 ──
+  const [thanksFor, setThanksFor] = useState<string | null>(null)
+  const [toast, setToast] = useState('')
+  const [cardHidden, setCardHidden] = useState(false)
+
+  function flash(text: string) {
+    setToast(text)
+    setTimeout(() => setToast(''), 2000)
+  }
+
+  function handleThanked(replyId: string) {
+    setPost((current) => (current ? withReplyPatch(current, replyId, { thankedByMe: true }) : current))
+    flash('已經把謝謝送到了')
+  }
+
+  async function handleToggleBookmark(replyId: string, bookmark: boolean) {
+    if (!rantId || !post) return
+    const before = post
+    setPost(withReplyPatch(post, replyId, { bookmarkedByMe: bookmark }))
+    try {
+      const { bookmarkReply, unbookmarkReply } = await import('../gratitude/api')
+      await (bookmark ? bookmarkReply(rantId, replyId) : unbookmarkReply(rantId, replyId))
+    } catch {
+      setPost(before)
+      setActionError(bookmark ? '沒有收藏成功，請再試一次' : '沒有取消成功，請再試一次')
+    }
+  }
+
+  /** 下一則還沒謝過、可以謝的別人的回應。 */
+  function nextToThank(): RantReply | undefined {
+    return post ? flattenAll(post.replies).find((r) => !r.isMine && !r.isHidden && r.thankedByMe === false) : undefined
+  }
+
+  /** 逐一道謝：捲到下一則還沒謝過的回應（它所在的那一串），並打開道謝面板。 */
+  function thankNext() {
+    const target = nextToThank()
+    if (!target || !post) return
+    const thread = post.replies.find((top) => top.id === target.id || flattenAll(top.replies ?? []).some((r) => r.id === target.id))
+    if (thread) document.getElementById(`reply-${thread.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setThanksFor(target.id)
+  }
+
+  async function dismissCard() {
+    if (!rantId) return
+    setCardHidden(true)
+    try {
+      const { dismissCaughtCard } = await import('../gratitude/api')
+      await dismissCaughtCard(rantId)
+    } catch {
+      // 沒記住也沒關係：只是下次打開又會看到，不值得打擾使用者
+    }
+  }
+
   function handleReplyToReply(replyId: string, nickname: string) {
     setReplyTarget({ id: replyId, nickname })
     setComposeFocused(true)
@@ -171,6 +242,15 @@ export default function RantDetailPage() {
       </div>
 
       <div className="detail-scroll">
+        {__PAID_OPTIONS__ && CaughtCard && post.showCaughtCard && !cardHidden && post.caughtByCount !== undefined && (
+          <Suspense fallback={null}>
+            <CaughtCard
+              count={post.caughtByCount}
+              onThankNext={nextToThank() ? thankNext : undefined}
+              onDismiss={dismissCard}
+            />
+          </Suspense>
+        )}
         <div className="detail-card">
         {/* ── 主貼文 ──
             跟樹洞列表的卡片同一套：頭像＋名字時間、愛心和回應兩顆膠囊。
@@ -188,6 +268,7 @@ export default function RantDetailPage() {
         <div className="detail-thread-post">
           <header className="rc-head">
             <span className={`rc-avatar rc-static tone-${avatarTone(post.nickname)}`} aria-hidden="true">
+              {__PAID_OPTIONS__ && AvatarPattern && post.avatarStyle && <Suspense fallback={null}><AvatarPattern styleId={post.avatarStyle} /></Suspense>}
               {avatarLetter(post.nickname)}
             </span>
             <div className="rc-who rc-static">
@@ -292,7 +373,7 @@ export default function RantDetailPage() {
         {post.replies.length > 0 && (
           <div className="detail-thread-reply-list">
             {sortReplies(post.replies, replySort).map((reply) => (
-              <div key={reply.id} className="detail-thread-reply-item">
+              <div key={reply.id} id={__PAID_OPTIONS__ ? `reply-${reply.id}` : undefined} className="detail-thread-reply-item">
                 <ReplyItem
                   reply={reply}
                   // 貼文刪掉之後不能再接話；既有的回應還能按愛心、還能收回自己的
@@ -302,6 +383,8 @@ export default function RantDetailPage() {
                     : undefined)}
                   onDelete={(replyId) => (rantId ? deleteReply(rantId, replyId).then(loadPost) : undefined)}
                   onHide={post.isMine ? handleHideReply : undefined}
+                  onThank={__PAID_OPTIONS__ && post.isMine ? setThanksFor : undefined}
+                  onToggleBookmark={__PAID_OPTIONS__ && post.isMine ? handleToggleBookmark : undefined}
                 />
               </div>
             ))}
@@ -317,6 +400,18 @@ export default function RantDetailPage() {
           onClose={() => setReportOpen(false)}
         />
       )}
+
+      {__PAID_OPTIONS__ && ThanksSheet && thanksFor && rantId && (
+        <Suspense fallback={null}>
+          <ThanksSheet
+            rantId={rantId}
+            replyId={thanksFor}
+            onClose={() => setThanksFor(null)}
+            onThanked={handleThanked}
+          />
+        </Suspense>
+      )}
+      {__PAID_OPTIONS__ && toast && <div className="center-toast">{toast}</div>}
     </div>
   )
 }

@@ -22,6 +22,8 @@ export type MatchResult = {
   personalityTags?: string[] | null
   appearanceTags?: string[] | null
   relationship?: string | null
+  /** 付費分支：Plus 才有的「你們今天的共同點」。免費的回應沒有這個欄位（UI 規格 4.4） */
+  sharedPoints?: { kind: string; text: string }[]
 }
 
 /** 右滑的結果。isMutual 為 true 代表雙方都按了同頻，聊天室已自動開好。 */

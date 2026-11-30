@@ -37,3 +37,6 @@ docs/同頻_ClaudeCode紀錄_*/
 
 # 上架包：每次建置都會產生，不進版控
 *.aab
+
+# 付費分支本機測試的檔案模式資料（scripts/paid-local.ps1），不進版控
+backend/Data.paid-local/

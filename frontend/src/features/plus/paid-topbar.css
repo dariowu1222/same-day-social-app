@@ -1,0 +1,7 @@
+/*
+ * 付費頁面的頂列。.detail-topbar-title／.detail-back-btn 是樹洞詳情頁的樣式，顏色寫死成深色，
+ * 夜間在這幾頁幾乎看不見（品管 2026-11-29）。這裡改用主題變數，日夜與付費配色都跟著走。
+ * 只有付費頁面 import，主線建置不受影響。
+ */
+:is(.plus-page, .review-page, .gratitude-page, .ap-page, .ap-preview) .detail-topbar-title { color: var(--theme-title); }
+:is(.plus-page, .review-page, .gratitude-page, .ap-page, .ap-preview) .detail-back-btn { color: var(--theme-text); }

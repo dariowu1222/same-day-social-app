@@ -21,11 +21,21 @@ if (!pushEnabled) {
   console.warn('[build] 找不到 android/app/google-services.json，推播功能在這個包裡停用')
 }
 
-export default defineConfig({
+// 付費功能（feature/paid-options 分支）。只有 --mode paid 時打開：
+//   npm run dev:paid  → 前端連到 paid-local 啟動的後端（5100 埠，檔案模式、假金流）
+// 其他模式一律是 false，所有付費畫面在建置時就被拿掉，主線的包裡沒有這些程式碼、也不會多發請求。
+//
+// 用 mode 而不是新增 .env 檔：不動任何共用的環境設定檔。
+export default defineConfig(({ mode }) => {
+const paidOptions = mode === 'paid'
+const backend = paidOptions ? 'http://localhost:5100' : 'http://localhost:5000'
+
+return {
   define: {
     __APP_VERSION__: JSON.stringify(pkgVersion),
     __APP_BUILD__: JSON.stringify(versionCode),
     __PUSH_ENABLED__: JSON.stringify(pushEnabled),
+    __PAID_OPTIONS__: JSON.stringify(paidOptions),
   },
   plugins: [react()],
   server: {
@@ -33,14 +43,15 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: backend,
         changeOrigin: true,
       },
       '/hubs': {
-        target: 'http://localhost:5000',
+        target: backend,
         changeOrigin: true,
         ws: true,
       },
     },
   },
+}
 })

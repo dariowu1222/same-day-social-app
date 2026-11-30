@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { SlidersHorizontal, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
@@ -13,6 +13,10 @@ import { getZodiac, getAge } from '../profile/profileUtils'
 import type { MatchResult, PartnerQuota } from './types'
 import AgeRangeSlider, { AGE_FLOOR, AGE_CEIL } from '../../shared/ui/AgeRangeSlider'
 import SyncHero from '../../shared/ui/SyncHero'
+
+// 付費分支：你們今天的共同點（UI 規格 S16）。主線建置時這兩行連同元件整個被拿掉
+const SharedPointsList = __PAID_OPTIONS__ ? lazy(() => import('./SharedPoints').then((m) => ({ default: m.SharedPointsList }))) : null
+const SharedPointsTeaser = __PAID_OPTIONS__ ? lazy(() => import('./SharedPoints').then((m) => ({ default: m.SharedPointsTeaser }))) : null
 
 type EnrichedMatch = Omit<MatchResult, 'photos' | 'interests' | 'personalityTags' | 'appearanceTags'> & {
   photos: string[]
@@ -332,6 +336,11 @@ function SwipeCard({
               </div>
             )}
 
+            {/* Plus：放在破冰問題上方 */}
+            {__PAID_OPTIONS__ && SharedPointsList && (
+              <Suspense fallback={null}><SharedPointsList points={match.sharedPoints} /></Suspense>
+            )}
+
             <div className="profile-sheet-icebreaker">
               <p className="swipe-today-label">破冰問題</p>
               <p className="profile-sheet-icebreaker-text">「{match.icebreaker}」</p>
@@ -372,6 +381,11 @@ function SwipeCard({
             >
               收合介紹
             </button>
+
+            {/* 免費：展開後最下面一行小字連結 */}
+            {__PAID_OPTIONS__ && SharedPointsTeaser && (
+              <Suspense fallback={null}><SharedPointsTeaser points={match.sharedPoints} /></Suspense>
+            )}
           </>
         )}
 

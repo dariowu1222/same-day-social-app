@@ -1141,7 +1141,15 @@ public sealed record MatchResponse(
     // 既有的具名與位置呼叫都不受影響。
     List<string>? PersonalityTags = null,
     List<string>? AppearanceTags = null,
-    string? Relationship = null);
+    string? Relationship = null)
+{
+    /// <summary>
+    /// 你們今天的共同點（Plus）。只有 Plus 會帶；免費使用者與付費功能關閉時是 null，
+    /// 不出現在 JSON 裡——不是由前端藏起來（UI 規格 4.4）。見 SharedPointsService。
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<SharedPoint>? SharedPoints { get; init; }
+}
 
 /// <summary>
 /// 右滑的結果。IsMutual 為 true 時代表兩邊都按了同頻，ChatRoomId 是自動
