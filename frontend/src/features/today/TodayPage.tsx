@@ -90,7 +90,9 @@ export default function TodayPage({ onGoToMatches }: Props) {
   const [selectedMoodLabel, setSelectedMoodLabel] = useState<string>('')
   const [isSoulNoteOpen, setIsSoulNoteOpen] = useState(false)
   // 測試期開關。關掉就走原本的關鍵字分析器，兩條路徑都留著可以比對。
-  const [aiFilter, setAiFilterState] = useState(isAiFilterOn)
+  // 「會員測試AI」是測試期的開關，只在開發模式出現（經理 2026-12-01：正式建置不能看到）。
+  // 正式建置一律走關鍵字分析，以前打開過的人也不會在看不到開關的情況下繼續送 AI。
+  const [aiFilter, setAiFilterState] = useState(() => import.meta.env.DEV && isAiFilterOn())
 
   const soulNote = useMemo(() => {
     if (!selectedQuickEntryKey) return null
@@ -189,14 +191,16 @@ export default function TodayPage({ onGoToMatches }: Props) {
       <header className={`today-header${introPhase === 'center' ? ' today-header-hidden' : ''}`}>
         {/* 自己斷行：交給瀏覽器斷的話，窄螢幕會斷成「今天的你，想被怎／麼理解？」 */}
         <h1>今天的你，<br className="today-title-br" />想被怎麼理解？</h1>
-        <label className="today-ai-toggle">
-          <input
-            type="checkbox"
-            checked={aiFilter}
-            onChange={(e) => { setAiFilter(e.target.checked); setAiFilterState(e.target.checked) }}
-          />
-          <span>會員測試AI</span>
-        </label>
+        {import.meta.env.DEV && (
+          <label className="today-ai-toggle">
+            <input
+              type="checkbox"
+              checked={aiFilter}
+              onChange={(e) => { setAiFilter(e.target.checked); setAiFilterState(e.target.checked) }}
+            />
+            <span>會員測試AI</span>
+          </label>
+        )}
       </header>
       <TodayEntryForm
         content={content}

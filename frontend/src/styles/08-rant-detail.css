@@ -349,6 +349,9 @@
   background: transparent;
   border-bottom-color: rgba(168,212,204,0.1);
 }
+/* 標題與返回鍵原本沿用日間的深色字，疊在夜間深底上幾乎看不見（隱私、帳號、安全、通知設定、意見回饋、樹洞詳情都是這條頂列） */
+[data-theme="dark"] .detail-topbar-title { color: #e8d5a3; }
+[data-theme="dark"] .detail-back-btn { color: #a8d4cc; }
 [data-theme="dark"] .detail-card {
   background: rgba(22, 40, 32, 0.6);
   -webkit-backdrop-filter: blur(8px);
