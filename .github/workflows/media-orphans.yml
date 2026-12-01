@@ -1,0 +1,95 @@
+name: Storage orphan media (manual)
+
+# 只能手動跑，沒有排程。
+#   list   ：盤點沒有任何資料列指到的檔案，清單放在這次執行的 artifact（media-orphans.csv / .json），
+#            摘要與清單指紋印在 log。不會刪任何東西。
+#   delete ：重新盤點一次，指紋要跟 confirm_hash 一樣才會刪——也就是說，只會刪「核對過的那一份清單」。
+#            服務端還會再確認每個檔案這一刻仍然是孤兒，清單之後才被引用的會略過。
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: list（只列清單）或 delete（刪除核對過的清單）
+        required: true
+        default: list
+        type: choice
+        options: [list, delete]
+      confirm_hash:
+        description: delete 時必填：list 那次印出來的清單指紋
+        required: false
+        default: ''
+
+concurrency:
+  group: media-orphans
+  cancel-in-progress: false
+
+jobs:
+  orphans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 叫醒服務
+        env:
+          BASE: https://tongpin-api-twu8.onrender.com
+        run: curl -sS -o /dev/null --max-time 120 "$BASE/health" || true
+
+      - name: 盤點孤兒檔
+        env:
+          BASE: https://tongpin-api-twu8.onrender.com
+          SECRET: ${{ secrets.MAINTENANCE_TRIGGER_SECRET }}
+        run: |
+          if [ -z "$SECRET" ]; then
+            echo "沒有設定 MAINTENANCE_TRIGGER_SECRET。"
+            exit 1
+          fi
+          code=$(curl -sS -o list.json -w '%{http_code}' --max-time 600 \
+                   -X POST "$BASE/api/maintenance/media-orphans" \
+                   -H "X-Maintenance-Trigger: $SECRET" \
+                   -H "Content-Type: application/json" -d '{}')
+          echo "HTTP $code"
+          if [ "$code" != "200" ]; then cat list.json; echo; exit 1; fi
+          jq -r '.data | "Storage 檔案 \(.scanned) 個；有人指到 \(.referenced)；寬限期內 \(.tooNew)；檔名格式不認得（不動）\(.unrecognized)；孤兒 \(.orphanCount) 個、共 \(.orphanBytes) bytes"' list.json
+          jq -r '.data | "清單指紋：\(.listHash)"' list.json
+          if [ "$(jq -r '.data.ran' list.json)" != "true" ]; then
+            echo "後端沒有資料庫或 Storage 沒設定，沒有盤點。"
+            exit 1
+          fi
+          { echo "path,bytes,created_at"; jq -r '.data.orphans[] | [.path, .bytes, .createdAt] | @csv' list.json; } > media-orphans.csv
+          jq '.data' list.json > media-orphans.json
+          # 各資料夾的數量與大小，方便核對
+          jq -r '.data.orphans | group_by(.path | sub("/[^/]+$"; "")) | .[] | "  \(.[0].path | sub("/[^/]+$"; ""))：\(length) 個、\(map(.bytes) | add) bytes"' list.json
+
+      - name: 上傳清單
+        uses: actions/upload-artifact@v4
+        with:
+          name: media-orphans-${{ github.run_number }}
+          path: |
+            media-orphans.csv
+            media-orphans.json
+          retention-days: 30
+
+      - name: 刪除核對過的清單
+        if: inputs.mode == 'delete'
+        env:
+          BASE: https://tongpin-api-twu8.onrender.com
+          SECRET: ${{ secrets.MAINTENANCE_TRIGGER_SECRET }}
+          CONFIRM: ${{ inputs.confirm_hash }}
+        run: |
+          actual=$(jq -r '.data.listHash' list.json)
+          if [ -z "$CONFIRM" ] || [ "$CONFIRM" != "$actual" ]; then
+            echo "清單跟核對的那份不一樣（核對：${CONFIRM:-未填}，現在：$actual），沒有刪任何檔案。"
+            echo "請用這次的 artifact 重新核對，再拿新的指紋跑一次。"
+            exit 1
+          fi
+          if [ "$(jq -r '.data.orphanCount' list.json)" = "0" ]; then
+            echo "沒有孤兒檔。"
+            exit 0
+          fi
+          jq '{paths: [.data.orphans[].path], listHash: .data.listHash}' list.json > body.json
+          code=$(curl -sS -o result.json -w '%{http_code}' --max-time 600 \
+                   -X POST "$BASE/api/maintenance/media-orphans" \
+                   -H "X-Maintenance-Trigger: $SECRET" \
+                   -H "Content-Type: application/json" --data-binary @body.json)
+          echo "HTTP $code"
+          if [ "$code" != "200" ]; then cat result.json; echo; exit 1; fi
+          jq -r '.data | "刪掉 \(.deleted) 個（\(.deletedBytes) bytes）、略過 \(.skipped) 個"' result.json

@@ -162,6 +162,7 @@ builder.Services.AddScoped<SameDaySocialApp.Application.Services.TodayEntryServi
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.MatchService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.ModerationService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.RantService>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Services.MediaOrphanService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.TaskService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.ChatService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.NotificationService>();

@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 
 namespace SameDaySocialApp.Infrastructure.Media;
@@ -58,5 +60,77 @@ public sealed class SupabaseMediaStorage(IHttpClientFactory httpClientFactory, I
 
         // public bucket 的公開讀取 URL
         return $"{PublicUrlPrefix}{path}";
+    }
+
+    /// <summary>
+    /// 自家公開網址 → bucket 內路徑；不是自家網址、或路徑不是上傳時會產生的格式（MediaPaths）就回 null，
+    /// 也就不會被刪。跟「判斷還有沒有人在用」走同一條規則。
+    /// </summary>
+    internal string? PathOf(string url)
+    {
+        if (!IsConfigured || string.IsNullOrWhiteSpace(url) || !url.StartsWith(PublicUrlPrefix, StringComparison.Ordinal)) return null;
+        var path = url[PublicUrlPrefix.Length..].Split('?', '#')[0];
+        return MediaPaths.IsValid(path) ? path : null;
+    }
+
+    public async Task<bool> DeleteAsync(IReadOnlyCollection<string> urls, CancellationToken ct = default)
+    {
+        if (!IsConfigured) return true;
+        var paths = urls.Select(PathOf).Where(p => p != null).Distinct().ToList();
+        if (paths.Count == 0) return true;
+
+        var client = httpClientFactory.CreateClient();
+        // Supabase 一次刪多個：DELETE /object/{bucket}，body 是 {"prefixes": [...]}；
+        // 不存在的路徑不會報錯，只是不出現在回傳清單裡。分批，避免單次請求太大。
+        foreach (var chunk in paths.Chunk(500))
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Delete, $"{opt.SupabaseUrl.TrimEnd('/')}/storage/v1/object/{opt.Bucket}")
+            {
+                Content = JsonContent.Create(new { prefixes = chunk }),
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", opt.ServiceKey);
+            using var res = await client.SendAsync(req, ct);
+            if (!res.IsSuccessStatusCode) return false;
+        }
+        return true;
+    }
+
+    public async Task<IReadOnlyList<StoredMediaObject>> ListAsync(string prefix, CancellationToken ct = default)
+    {
+        if (!IsConfigured) return [];
+        var client = httpClientFactory.CreateClient();
+        var result = new List<StoredMediaObject>();
+        const int page = 1000;
+        for (var offset = 0; ; offset += page)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{opt.SupabaseUrl.TrimEnd('/')}/storage/v1/object/list/{opt.Bucket}")
+            {
+                Content = JsonContent.Create(new { prefix, limit = page, offset, sortBy = new { column = "name", order = "asc" } }),
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", opt.ServiceKey);
+            using var res = await client.SendAsync(req, ct);
+            if (!res.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException($"MEDIA_LIST_FAILED: {(int)res.StatusCode}");
+            }
+
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            var items = doc.RootElement.EnumerateArray().ToList();
+            foreach (var item in items)
+            {
+                // 子資料夾（例如 rants/thumbs）的 id 是 null，不是檔案
+                if (!item.TryGetProperty("id", out var id) || id.ValueKind == JsonValueKind.Null) continue;
+                var name = item.GetProperty("name").GetString() ?? "";
+                var path = $"{prefix.TrimEnd('/')}/{name}";
+                long bytes = 0;
+                if (item.TryGetProperty("metadata", out var meta) && meta.ValueKind == JsonValueKind.Object
+                    && meta.TryGetProperty("size", out var size) && size.TryGetInt64(out var n)) bytes = n;
+                DateTimeOffset? created = item.TryGetProperty("created_at", out var c) && c.ValueKind == JsonValueKind.String
+                    && DateTimeOffset.TryParse(c.GetString(), out var when) ? when : null;
+                result.Add(new StoredMediaObject(path, $"{PublicUrlPrefix}{path}", bytes, created));
+            }
+            if (items.Count < page) break;
+        }
+        return result;
     }
 }

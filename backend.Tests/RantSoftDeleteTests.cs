@@ -482,7 +482,7 @@ public sealed class RantSoftDeleteTests
     // ── 30 天 ──
 
     [Fact]
-    public void NothingIsPurgedBeforeThirtyDays()
+    public async Task NothingIsPurgedBeforeThirtyDays()
     {
         var db = Seed(nameof(NothingIsPurgedBeforeThirtyDays));
         AddReply(db, "gone", Replier);
@@ -491,7 +491,7 @@ public sealed class RantSoftDeleteTests
         db.RantPosts.Single().DeletedAt = DateTimeOffset.UtcNow.AddDays(-29);
         db.SaveChanges();
 
-        var outcome = Service(db).PurgeDeleted();
+        var outcome = await Service(db).PurgeDeletedAsync();
 
         Assert.Equal(new RantPurgeOutcome(0, 0, 0, true), outcome);
         Assert.Equal(1, db.RantReplies.Count());
@@ -499,7 +499,7 @@ public sealed class RantSoftDeleteTests
     }
 
     [Fact]
-    public void ATakenBackReplyIsReallyGoneAfterThirtyDays()
+    public async Task ATakenBackReplyIsReallyGoneAfterThirtyDays()
     {
         var db = Seed(nameof(ATakenBackReplyIsReallyGoneAfterThirtyDays));
         AddReply(db, "old", Replier);
@@ -510,14 +510,14 @@ public sealed class RantSoftDeleteTests
         db.RantReplies.Single(x => x.Id == "recent").DeletedAt = DateTimeOffset.UtcNow.AddDays(-3);
         db.SaveChanges();
 
-        var outcome = Service(db).PurgeDeleted();
+        var outcome = await Service(db).PurgeDeletedAsync();
 
         Assert.Equal(1, outcome.Replies);
         Assert.Equal(["alive", "recent"], db.RantReplies.Select(x => x.Id).OrderBy(x => x).ToList());
     }
 
     [Fact]
-    public void ADeletedPostWithNoRepliesIsReallyGoneAfterThirtyDays()
+    public async Task ADeletedPostWithNoRepliesIsReallyGoneAfterThirtyDays()
     {
         var db = Seed(nameof(ADeletedPostWithNoRepliesIsReallyGoneAfterThirtyDays));
         var service = Service(db);
@@ -525,7 +525,7 @@ public sealed class RantSoftDeleteTests
         db.RantPosts.Single().DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
         db.SaveChanges();
 
-        var outcome = service.PurgeDeleted();
+        var outcome = await service.PurgeDeletedAsync();
 
         Assert.Equal(1, outcome.Posts);
         Assert.Empty(db.RantPosts.ToList());
@@ -537,7 +537,7 @@ public sealed class RantSoftDeleteTests
     /// 那幾則回應一起帶走——那是別人的話，不是貼文作者的。
     /// </summary>
     [Fact]
-    public void ADeletedPostWithRepliesIsEmptiedNotRemovedAfterThirtyDays()
+    public async Task ADeletedPostWithRepliesIsEmptiedNotRemovedAfterThirtyDays()
     {
         var db = Seed(nameof(ADeletedPostWithRepliesIsEmptiedNotRemovedAfterThirtyDays));
         var record = db.RantPosts.Single();
@@ -549,7 +549,7 @@ public sealed class RantSoftDeleteTests
         record.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
         db.SaveChanges();
 
-        var outcome = service.PurgeDeleted();
+        var outcome = await service.PurgeDeletedAsync();
 
         Assert.Equal(new RantPurgeOutcome(0, 0, 1, true), outcome);
         var row = db.RantPosts.Single();
@@ -560,10 +560,10 @@ public sealed class RantSoftDeleteTests
         Assert.Equal(["kind"], service.GetPost(PostId)!.Replies.Select(x => x.Id));
 
         // 再跑一次不會再算一次；等底下的回應都沒了，殼才會被刪掉
-        Assert.Equal(new RantPurgeOutcome(0, 0, 0, true), service.PurgeDeleted());
+        Assert.Equal(new RantPurgeOutcome(0, 0, 0, true), await service.PurgeDeletedAsync());
         db.RantReplies.Single().DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
         db.SaveChanges();
-        Assert.Equal(new RantPurgeOutcome(1, 1, 0, true), service.PurgeDeleted());
+        Assert.Equal(new RantPurgeOutcome(1, 1, 0, true), await service.PurgeDeletedAsync());
         Assert.Empty(db.RantPosts.ToList());
     }
 
@@ -598,6 +598,226 @@ public sealed class RantSoftDeleteTests
         });
         db.SaveChanges();
         return db;
+    }
+
+    // ── 保留期滿的媒體檔（2026-12-01 P0：以前只刪列、檔案留在 Storage）──
+
+    /// <summary>回應與貼文的圖片、縮圖、語音，在刪列之前一起從儲存體刪掉；只送自家網址以外的也照樣交給儲存體判斷。</summary>
+    [Fact]
+    public async Task ExpiredMediaIsDeletedFromStorageBeforeTheRows()
+    {
+        var db = Seed(nameof(ExpiredMediaIsDeletedFromStorageBeforeTheRows));
+        var post = db.RantPosts.Single();
+        post.ImageUrls = [$"{Prefix}rants/ec6ef230f1828039ee794566b9c58adc.jpg", $"{Prefix}rants/1d665b9b1467944c128a5575119d1cfd.jpg"];
+        post.ThumbUrls = [$"{Prefix}rants/thumbs/ec6ef230f1828039ee794566b9c58adc.jpg"];
+        post.AudioUrl = $"{Prefix}rants/83878c91171338902e0fe0fb97a8c47a.webm";
+        AddReply(db, "old", Replier);
+        db.SaveChanges();
+        var reply = db.RantReplies.Single(x => x.Id == "old");
+        reply.ImageUrl = $"{Prefix}rants/4b43b0aee35624cd95b910189b3dc231.jpg";
+        reply.ThumbUrl = $"{Prefix}rants/thumbs/4b43b0aee35624cd95b910189b3dc231.jpg";
+        reply.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        post.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.SaveChanges();
+        var media = new RecordingMedia();
+
+        var outcome = await Service(db, media).PurgeDeletedAsync();
+
+        Assert.Equal(new RantPurgeOutcome(1, 1, 0, true), outcome);
+        Assert.Equal(
+            new[] { $"{Prefix}rants/83878c91171338902e0fe0fb97a8c47a.webm", $"{Prefix}rants/ec6ef230f1828039ee794566b9c58adc.jpg", $"{Prefix}rants/1d665b9b1467944c128a5575119d1cfd.jpg", $"{Prefix}rants/4b43b0aee35624cd95b910189b3dc231.jpg",
+             $"{Prefix}rants/thumbs/ec6ef230f1828039ee794566b9c58adc.jpg", $"{Prefix}rants/thumbs/4b43b0aee35624cd95b910189b3dc231.jpg"
+            }.Order(StringComparer.Ordinal),
+            media.Deleted.Order(StringComparer.Ordinal));
+        Assert.Empty(db.RantPosts.ToList());
+        Assert.Empty(db.RantReplies.ToList());
+    }
+
+    /// <summary>儲存體回錯誤：資料列一列都不動，下次排程再試，不會留下找不到主人的檔案。</summary>
+    [Fact]
+    public async Task WhenStorageFailsTheRowsStayForTheNextRun()
+    {
+        var db = Seed(nameof(WhenStorageFailsTheRowsStayForTheNextRun));
+        db.RantPosts.Single().ImageUrls = [$"{Prefix}rants/ec6ef230f1828039ee794566b9c58adc.jpg"];
+        AddReply(db, "old", Replier);
+        db.SaveChanges();
+        db.RantReplies.Single().ImageUrl = $"{Prefix}rants/4b43b0aee35624cd95b910189b3dc231.jpg";
+        db.RantReplies.Single().DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.RantPosts.Single().DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.SaveChanges();
+
+        var outcome = await Service(db, new RecordingMedia { Fail = true }).PurgeDeletedAsync();
+
+        Assert.True(outcome.MediaFailed);
+        Assert.Equal((0, 0, 0), (outcome.Replies, outcome.Posts, outcome.Redacted));
+        Assert.Single(db.RantPosts.ToList());
+        Assert.Single(db.RantReplies.ToList());
+
+        // 儲存體恢復之後，下一次就清掉了
+        var retry = await Service(db, new RecordingMedia()).PurgeDeletedAsync();
+        Assert.Equal(new RantPurgeOutcome(1, 1, 0, true), retry);
+    }
+
+    /// <summary>沒有媒體的過期內容不需要呼叫儲存體；還在保留期內的媒體不會被刪。</summary>
+    [Fact]
+    public async Task OnlyExpiredContentsMediaIsTouched()
+    {
+        var db = Seed(nameof(OnlyExpiredContentsMediaIsTouched));
+        AddReply(db, "old-plain", Replier);
+        AddReply(db, "recent", Replier);
+        db.SaveChanges();
+        db.RantReplies.Single(x => x.Id == "old-plain").DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        var recent = db.RantReplies.Single(x => x.Id == "recent");
+        recent.ImageUrl = $"{Prefix}rants/18ccf61d533b600bbf5a963359223fe4.jpg";
+        recent.DeletedAt = DateTimeOffset.UtcNow.AddDays(-3);
+        db.SaveChanges();
+        var media = new RecordingMedia();
+
+        await Service(db, media).PurgeDeletedAsync();
+
+        Assert.Equal(0, media.Calls);
+        Assert.Equal(["recent"], db.RantReplies.Select(x => x.Id).ToList());
+    }
+
+    // ── 別人還在用的檔不能跟著刪（品管 2026-12-01：發文只檢查是不是自家 Storage，不檢查是不是本人上傳的）──
+
+    /// <summary>已刪的貼文跟另一篇還在的貼文共用同一張圖：只刪沒人用的那張</summary>
+    [Fact]
+    public async Task SharedImageStillUsedByALivePostIsNotDeleted()
+    {
+        var db = Seed(nameof(SharedImageStillUsedByALivePostIsNotDeleted));
+        var post = db.RantPosts.Single();
+        post.ImageUrls = [$"{Prefix}rants/9e81e7b963c71363e2fb3eefcfecfc0e.jpg", $"{Prefix}rants/918b81db5e91d031548b963c93845e5b.jpg"];
+        post.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.RantPosts.Add(new RantPostRecord { Id = "live", UserId = Bystander, Nickname = Bystander, Content = "還在", ImageUrls = [$"{Prefix}rants/9e81e7b963c71363e2fb3eefcfecfc0e.jpg"] });
+        db.SaveChanges();
+        var media = new RecordingMedia();
+
+        var outcome = await Service(db, media).PurgeDeletedAsync();
+
+        Assert.Equal(1, outcome.Posts);
+        Assert.Equal([$"{Prefix}rants/918b81db5e91d031548b963c93845e5b.jpg"], media.Deleted);
+    }
+
+    /// <summary>已刪的貼文借用了別人的大頭照網址：大頭照不能被刪</summary>
+    [Fact]
+    public async Task SomeonesAvatarReusedInADeletedPostIsNotDeleted()
+    {
+        var db = Seed(nameof(SomeonesAvatarReusedInADeletedPostIsNotDeleted));
+        db.Users.Single(x => x.Id == Bystander).PhotoDataUrls = [$"{Prefix}avatars/e886b5e8a9e6a8b1a306ac1efb18ec84.jpg"];
+        var post = db.RantPosts.Single();
+        post.ImageUrls = [$"{Prefix}avatars/e886b5e8a9e6a8b1a306ac1efb18ec84.jpg"];
+        post.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.SaveChanges();
+        var media = new RecordingMedia();
+
+        var outcome = await Service(db, media).PurgeDeletedAsync();
+
+        Assert.Equal(1, outcome.Posts);   // 列照樣清
+        Assert.Empty(media.Deleted);      // 檔留著
+        Assert.Equal(0, media.Calls);
+    }
+
+    /// <summary>檢舉還在、快照裡有那張圖：證據不能被刪；回應那條路一樣</summary>
+    [Fact]
+    public async Task ReportEvidenceAndReplyMediaInUseElsewhereAreKept()
+    {
+        var db = Seed(nameof(ReportEvidenceAndReplyMediaInUseElsewhereAreKept));
+        AddReply(db, "old", Replier);
+        AddReply(db, "live-reply", Bystander);
+        db.SaveChanges();
+        var old = db.RantReplies.Single(x => x.Id == "old");
+        old.ImageUrl = $"{Prefix}rants/14e10d570047667f904261e6d08f520f.jpg";
+        old.AudioUrl = $"{Prefix}rants/f24eb0cf8f5b09b5076e2b2baee58140.webm";
+        old.ThumbUrl = $"{Prefix}rants/thumbs/50c1f58be7f5e47e0f53d64c094783c2.jpg";
+        old.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.RantReplies.Single(x => x.Id == "live-reply").AudioUrl = $"{Prefix}rants/f24eb0cf8f5b09b5076e2b2baee58140.webm";
+        db.Reports.Add(new ReportRecord { Id = "rep", ContextSnapshot = $"{{\"image\":\"{Prefix}rants/14e10d570047667f904261e6d08f520f.jpg\"}}" });
+        db.SaveChanges();
+        var media = new RecordingMedia();
+
+        var outcome = await Service(db, media).PurgeDeletedAsync();
+
+        Assert.Equal(1, outcome.Replies);
+        Assert.Equal([$"{Prefix}rants/thumbs/50c1f58be7f5e47e0f53d64c094783c2.jpg"], media.Deleted);
+    }
+
+    /// <summary>清空成殼的貼文（底下還有回應）也只刪沒人用的檔</summary>
+    [Fact]
+    public async Task RedactedShellOnlyDeletesUnsharedMedia()
+    {
+        var db = Seed(nameof(RedactedShellOnlyDeletesUnsharedMedia));
+        AddReply(db, "kind", Replier);
+        db.SaveChanges();
+        var post = db.RantPosts.Single();
+        post.ImageUrls = [$"{Prefix}rants/9e81e7b963c71363e2fb3eefcfecfc0e.jpg", $"{Prefix}rants/918b81db5e91d031548b963c93845e5b.jpg"];
+        post.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.RantReplies.Single().ImageUrl = $"{Prefix}rants/9e81e7b963c71363e2fb3eefcfecfc0e.jpg";
+        db.SaveChanges();
+        var media = new RecordingMedia();
+
+        var outcome = await Service(db, media).PurgeDeletedAsync();
+
+        Assert.Equal(1, outcome.Redacted);
+        Assert.Equal([$"{Prefix}rants/918b81db5e91d031548b963c93845e5b.jpg"], media.Deleted);
+        Assert.Empty(db.RantPosts.Single().ImageUrls);
+    }
+
+    /// <summary>
+    /// 品管 2026-12-01：前綴後面由使用者決定，變形網址不能被「判斷有人在用」漏掉、卻在刪檔時被當成同一個檔。
+    /// 規則只認上傳會產生的格式，認不得就不送。
+    /// </summary>
+    [Theory]
+    [InlineData("rants%2F96d4976b516a16ac19d148f3b744eee1.jpg")]
+    [InlineData("rants//96d4976b516a16ac19d148f3b744eee1.jpg")]
+    [InlineData("rants/./96d4976b516a16ac19d148f3b744eee1.jpg")]
+    [InlineData("RANTS/96d4976b516a16ac19d148f3b744eee1.jpg")]
+    [InlineData("rants/../rants/96d4976b516a16ac19d148f3b744eee1.jpg")]
+    [InlineData("rants/96d4976b516a16ac19d148f3b744eee1.jpg%00")]
+    public async Task MangledUrlsAreNeverSentForDeletion(string mangled)
+    {
+        var db = Seed(nameof(MangledUrlsAreNeverSentForDeletion) + mangled);
+        db.RantPosts.Add(new RantPostRecord { Id = "victim", UserId = Bystander, Nickname = Bystander, Content = "我的圖", ImageUrls = [$"{Prefix}rants/96d4976b516a16ac19d148f3b744eee1.jpg"] });
+        var post = db.RantPosts.Single(x => x.Id == PostId);
+        post.ImageUrls = [Prefix + mangled];
+        post.DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.SaveChanges();
+        var media = new RecordingMedia();
+
+        var outcome = await Service(db, media).PurgeDeletedAsync();
+
+        Assert.Equal(1, outcome.Posts);
+        Assert.Empty(media.Deleted);
+    }
+
+    private const string Prefix = "https://storage.test/storage/v1/object/public/media/";
+
+    private sealed class RecordingMedia : SameDaySocialApp.Infrastructure.Media.IMediaStorage
+    {
+        public bool Fail { get; init; }
+        public int Calls { get; private set; }
+        public List<string> Deleted { get; } = [];
+        public bool IsConfigured => true;
+        public string PublicUrlPrefix => Prefix;
+
+        public Task<string> UploadAsync(SameDaySocialApp.Infrastructure.Media.MediaFolder folder, byte[] bytes, string contentType, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> DeleteAsync(IReadOnlyCollection<string> urls, CancellationToken ct = default)
+        {
+            Calls++;
+            if (Fail) return Task.FromResult(false);
+            Deleted.AddRange(urls);
+            return Task.FromResult(true);
+        }
+    }
+
+    private static RantService Service(AppDbContext db, SameDaySocialApp.Infrastructure.Media.IMediaStorage media)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(db);
+        services.AddSingleton(media);
+        return new RantService(TestWorld.Storage(), new TodayAnalyzerService(), new ModerationService(), services.BuildServiceProvider());
     }
 
     private static RantService Service(AppDbContext db)
