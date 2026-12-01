@@ -21,6 +21,16 @@ public interface IMediaStorage
     Task<string> UploadAsync(MediaFolder folder, byte[] bytes, string contentType, CancellationToken ct = default);
 
     /// <summary>
+    /// 上傳並在檔名裡簽上上傳者（見 MediaOwnership）。之後發文、回應、聊天、換大頭照時，
+    /// 用 IsUploadedBy 確認網址是本人上傳的。預設實作退回不簽名的上傳（測試用的假儲存體）。
+    /// </summary>
+    Task<string> UploadAsync(MediaFolder folder, byte[] bytes, string contentType, string ownerId, CancellationToken ct = default)
+        => UploadAsync(folder, bytes, contentType, ct);
+
+    /// <summary>這個自家網址是不是這個人上傳的。預設實作一律算是（測試用的假儲存體）。</summary>
+    bool IsUploadedBy(string url, string userId) => true;
+
+    /// <summary>
     /// 刪除這些網址對應的檔案。不是自家網址的（外部、data:、別的 bucket）略過，不算失敗；
     /// 檔案本來就不在也不算失敗。回傳 false＝儲存體回了錯誤，呼叫端要留著資料列、下次重試。
     /// 預設實作什麼都不做（測試與未設定儲存體時用）。

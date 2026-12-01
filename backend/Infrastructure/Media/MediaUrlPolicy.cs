@@ -63,8 +63,19 @@ public sealed class MediaUrlPolicy(IMediaStorage storage)
     }
 
     /// <summary>
-    /// 會被自動載入、但不是自家的 → 擋下。
+    /// 自家的，而且是這個人自己上傳的（檔名裡的簽章對得上，見 MediaOwnership）。
+    /// 以前只看是不是自家的，任何人都能把別人的照片網址放進自己的貼文、訊息或大頭照。
+    /// 本機沒接 Storage 時沿用 data: 規則（那時根本沒有別人的檔可以借）。
+    /// </summary>
+    public bool IsOwnedBy(string? url, string? userId)
+    {
+        if (!IsOwn(url) || string.IsNullOrEmpty(userId)) return false;
+        return !storage.IsConfigured || storage.IsUploadedBy(url!.Trim(), userId);
+    }
+
+    /// <summary>
+    /// 會被自動載入、但不是這個人自己上傳的 → 擋下。
     /// 純文字（含使用者自己貼的一般連結）回 true，不受影響。
     /// </summary>
-    public bool IsAllowedAsMessage(string? content) => !RendersAsMedia(content) || IsOwn(content);
+    public bool IsAllowedAsMessage(string? content, string? userId) => !RendersAsMedia(content) || IsOwnedBy(content, userId);
 }

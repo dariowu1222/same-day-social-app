@@ -26,7 +26,7 @@ public sealed class MediaUrlPolicyTests
     public void OurOwnStorageUrlIsFine()
     {
         Assert.True(Policy.IsOwn(Own));
-        Assert.True(Policy.IsAllowedAsMessage(Own));
+        Assert.True(Policy.IsAllowedAsMessage(Own, "u1"));
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public sealed class MediaUrlPolicyTests
     public void SomebodyElsesMediaUrlIsNot(string url)
     {
         Assert.False(Policy.IsOwn(url));
-        Assert.False(Policy.IsAllowedAsMessage(url));
+        Assert.False(Policy.IsAllowedAsMessage(url, "u1"));
     }
 
     /// <summary>
@@ -49,7 +49,7 @@ public sealed class MediaUrlPolicyTests
     public void ADataUrlIsNotOurStorage()
     {
         Assert.False(Policy.IsOwn("data:image/jpeg;base64,/9j/4AAQSkZJRg=="));
-        Assert.False(Policy.IsAllowedAsMessage("data:image/jpeg;base64,/9j/4AAQSkZJRg=="));
+        Assert.False(Policy.IsAllowedAsMessage("data:image/jpeg;base64,/9j/4AAQSkZJRg==", "u1"));
     }
 
     [Fact]
@@ -87,7 +87,7 @@ public sealed class MediaUrlPolicyTests
     public void PlainTextAndOrdinaryLinksAreNotMedia(string? content)
     {
         Assert.False(MediaUrlPolicy.RendersAsMedia(content));
-        Assert.True(Policy.IsAllowedAsMessage(content));
+        Assert.True(Policy.IsAllowedAsMessage(content, "u1"));
     }
 
     // ── 沒接儲存體的本機開發 ──

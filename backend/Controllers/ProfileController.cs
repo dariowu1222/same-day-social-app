@@ -230,7 +230,7 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
                 var record = await db.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
                 if (record != null)
                 {
-                    if (!PhotosAreOurs(request.PhotoDataUrls, record.PhotoDataUrls))
+                    if (!PhotosAreOurs(request.PhotoDataUrls, record.PhotoDataUrls, userId))
                     {
                         return BadRequest(ApiResponse<User>.Fail("INVALID_PHOTO_URL", "照片必須是從這個 App 上傳的"));
                     }
@@ -267,7 +267,7 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
             catch { /* DB 欄位尚未 migrate，fallback 到 JSON */ }
         }
 
-        if (!PhotosAreOurs(request.PhotoDataUrls, storage.FindById<User>("users", userId)?.PhotoDataUrls))
+        if (!PhotosAreOurs(request.PhotoDataUrls, storage.FindById<User>("users", userId)?.PhotoDataUrls, userId))
         {
             return BadRequest(ApiResponse<User>.Fail("INVALID_PHOTO_URL", "照片必須是從這個 App 上傳的"));
         }
@@ -317,11 +317,12 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
     /// 寫進資料庫的，沒有經過這支端點）會在每次存檔時原樣回來。擋掉的是
     /// 「新加一個外部網址」，不是「有外部網址的人從此不能改資料」。
     /// </summary>
-    private bool PhotosAreOurs(List<string>? requested, IEnumerable<string>? existing)
+    private bool PhotosAreOurs(List<string>? requested, IEnumerable<string>? existing, string userId)
     {
         if (requested == null) return true;
         var kept = existing?.ToHashSet() ?? [];
-        return requested.All(url => mediaUrls.IsOwn(url) || kept.Contains(url));
+        // 新加的照片必須是本人上傳的；原本就在自己相簿裡的（含簽章上線前的舊檔）照常保留
+        return requested.All(url => mediaUrls.IsOwnedBy(url, userId) || kept.Contains(url));
     }
 
     /// <summary>

@@ -17,7 +17,22 @@ public sealed class SupabaseMediaStorage(IHttpClientFactory httpClientFactory, I
     public string PublicUrlPrefix =>
         IsConfigured ? $"{opt.SupabaseUrl.TrimEnd('/')}/storage/v1/object/public/{opt.Bucket}/" : "";
 
-    public async Task<string> UploadAsync(MediaFolder folder, byte[] bytes, string contentType, CancellationToken ct = default)
+    private byte[] OwnerKey => MediaOwnership.KeyFrom(opt.ServiceKey);
+
+    /// <summary>不簽上傳者的舊入口：只剩介面相容用，正式的上傳都走帶 ownerId 的那個。</summary>
+    public Task<string> UploadAsync(MediaFolder folder, byte[] bytes, string contentType, CancellationToken ct = default)
+        => UploadCoreAsync(folder, bytes, contentType, Guid.NewGuid().ToString("N"), ct);
+
+    public Task<string> UploadAsync(MediaFolder folder, byte[] bytes, string contentType, string ownerId, CancellationToken ct = default)
+    {
+        if (!IsConfigured) throw new InvalidOperationException("MEDIA_NOT_CONFIGURED");
+        return UploadCoreAsync(folder, bytes, contentType, MediaOwnership.NewName(OwnerKey, ownerId), ct);
+    }
+
+    public bool IsUploadedBy(string url, string userId)
+        => IsConfigured && MediaOwnership.IsOwnedBy(OwnerKey, PathOf(url), userId);
+
+    private async Task<string> UploadCoreAsync(MediaFolder folder, byte[] bytes, string contentType, string name, CancellationToken ct)
     {
         if (!IsConfigured)
         {
@@ -29,13 +44,13 @@ public sealed class SupabaseMediaStorage(IHttpClientFactory httpClientFactory, I
 
         var baseUrl = opt.SupabaseUrl.TrimEnd('/');
 
-        // 路徑三段全部由伺服器決定：白名單前綴、新的 GUID、白名單副檔名。
-        // GUID 的 "N" 格式只有十六進位字元，三段合起來不含 /、#、?、. 以外的東西，
+        // 路徑三段全部由伺服器決定：白名單前綴、新的檔名（隨機＋上傳者簽章，見 MediaOwnership）、白名單副檔名。
+        // 檔名只有十六進位字元，三段合起來不含 /、#、?、. 以外的東西，
         // 所以不可能跳出 bucket，也不可能撞到既有的檔案。
         //
         // 刻意不把 userId 放進路徑：這個網址是公開的，而樹洞是匿名發文的地方，
         // 路徑裡有 user id 等於每張圖都附上作者是誰。
-        var path = $"{MediaFolders.PrefixOf(folder)}/{Guid.NewGuid():N}{extension}";
+        var path = $"{MediaFolders.PrefixOf(folder)}/{name}{extension}";
 
         var client = httpClientFactory.CreateClient();
         using var content = new ByteArrayContent(bytes);

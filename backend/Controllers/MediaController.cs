@@ -69,9 +69,15 @@ public sealed class MediaController(IMediaStorage media, IWebHostEnvironment env
             return BadRequest(ApiResponse<MediaUploadResponse>.Fail("MEDIA_TYPE_MISMATCH", "檔案內容與類型不符"));
         }
 
+        // 上傳者簽進檔名（見 MediaOwnership），之後發文時才查得到「是不是你上傳的」
+        if (CallerId is not { Length: > 0 } caller)
+        {
+            return Unauthorized(ApiResponse<MediaUploadResponse>.Fail("UNAUTHORIZED", "請先登入"));
+        }
+
         try
         {
-            var url = await media.UploadAsync(folder.Value, bytes, contentType, ct);
+            var url = await media.UploadAsync(folder.Value, bytes, contentType, caller, ct);
             return ApiResponse<MediaUploadResponse>.Ok(new MediaUploadResponse(url));
         }
         catch (Exception)
@@ -122,6 +128,9 @@ public sealed class MediaController(IMediaStorage media, IWebHostEnvironment env
             return null;
         }
     }
+
+    private string? CallerId => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                                ?? User.FindFirst("sub")?.Value;
 }
 
 public sealed record MediaUploadRequest(string DataUrl, string? Folder = null);

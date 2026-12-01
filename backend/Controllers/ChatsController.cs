@@ -89,7 +89,7 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
         // <img src> / <audio src> 下去。網址指向攻擊者的伺服器，對方一打開對話，
         // 瀏覽器就替他送出一次請求——IP、裝置、確切的上線時間全都有了。
         // 純文字與一般連結不受影響（見 MediaUrlPolicy）。
-        if (!mediaUrls.IsAllowedAsMessage(content))
+        if (!mediaUrls.IsAllowedAsMessage(content, CallerId))
         {
             return BadRequest(ApiResponse<ChatMessage>.Fail(
                 "INVALID_MEDIA_URL", "圖片或語音必須是從這個 App 上傳的"));
