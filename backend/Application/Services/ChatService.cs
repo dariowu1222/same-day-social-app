@@ -151,48 +151,6 @@ public sealed class ChatService
     /// 凍結只對檢舉人生效：被檢舉的人照常傳得進來，不會從「訊息送不出去」
     /// 反推自己被檢舉了。檢舉人那側不顯示未讀、也不推播。
     /// </summary>
-    /// <summary>
-    /// 閒置到期被鎖定的房間。與 GetFrozenRoomIds（檢舉成立）刻意分開：
-    /// 兩者都讓房間唯讀，但原因完全不同，前端與 API 要給得出不一樣的說明，
-    /// 混在一起只會在畫面上對使用者說錯話。
-    /// </summary>
-    public HashSet<string> GetExpiredRoomIds(ICollection<string> roomIds)
-    {
-        if (db == null || roomIds.Count == 0) return [];
-        return db.ChatRooms.AsNoTracking()
-            .Where(x => roomIds.Contains(x.Id) && x.ExpiredAt != null)
-            .Select(x => x.Id)
-            .ToHashSet();
-    }
-
-    /// <summary>
-    /// 這間房的對方怎麼了。null＝正常，其餘是 AccountStatus 的字串。
-    ///
-    /// 為什麼要擋送出這一側：被處置的那個人自己在 Program.cs 的中介軟體就被
-    /// 401 擋住了，但另一邊完全不受影響——他照常打字、照常看到訊息送出去，
-    /// 而對面永遠不會讀到。那比「不能傳」更糟，因為他不知道。
-    /// </summary>
-    public string? PeerStateOf(string userId, string chatRoomId)
-    {
-        if (db == null) return null;
-
-        var peer = db.ChatRoomUsers.AsNoTracking()
-            .Where(x => x.ChatRoomId == chatRoomId && x.UserId != userId)
-            .Join(db.Users.AsNoTracking(), m => m.UserId, u => u.Id,
-                  (_, u) => new { u.Status, u.SuspendedUntil })
-            .FirstOrDefault();
-
-        // 一人房（對方已經退出）不在這條規則裡，交給既有的流程處理
-        if (peer == null) return null;
-
-        return AccountStateService.IsActive(peer.Status, peer.SuspendedUntil, DateTimeOffset.UtcNow)
-            ? null
-            : peer.Status;
-    }
-
-    /// <summary>對方還收不收得到訊息。null 以外的狀態都收不到。</summary>
-    public bool IsPeerActive(string userId, string chatRoomId) => PeerStateOf(userId, chatRoomId) == null;
-
     public HashSet<string> GetFrozenRoomIds(string userId, ICollection<string>? scope = null)
     {
         if (db == null)
@@ -219,6 +177,108 @@ public sealed class ChatService
 
         return query.Select(peer => peer.ChatRoomId).Distinct().ToHashSet();
     }
+
+    /// <summary>
+    /// 送出一則訊息之前要知道的事，一次問完。
+    ///
+    /// 以前這是五趟資料庫：是不是成員、有沒有因檢舉凍結、有沒有閒置到期、
+    /// 對方帳號還在不在、最後為了推未讀通知再問一次這間房有誰。五個問題
+    /// 問的其實是同一批資料（這間房的成員，連同每個人的帳號狀態），
+    /// 而後端到資料庫一趟要 50–75 毫秒——每送一句話，光是這幾項檢查就佔了四分之一秒。
+    ///
+    /// 規則一條都沒少，只是一起問：
+    ///  ・IsMember：呼叫者在不在這間房
+    ///  ・IsFrozen：呼叫者檢舉這間房的對方、後台認定成立（與 GetFrozenRoomIds 同一條規則）
+    ///  ・IsExpired：閒置到期被鎖定。跟凍結刻意分開回報——兩者都讓房間唯讀，
+    ///    但原因完全不同，前端要顯示不一樣的說明，混在一起只會對使用者說錯話
+    ///  ・PeerState：對方的帳號怎麼了（見 PeerStateOf）
+    ///  ・PeerIds：除了自己以外的成員，送出之後推「這間房有新訊息」用
+    /// </summary>
+    public ChatSendGate GetSendGate(string userId, string chatRoomId)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(chatRoomId))
+        {
+            return ChatSendGate.NotAMember;
+        }
+
+        if (db == null)
+        {
+            // 檔案模式沒有檢舉、到期、帳號狀態這些表，只剩成員資格
+            return new ChatSendGate(
+                IsRoomMember(userId, chatRoomId), false, false, null,
+                GetRoomMemberIds(chatRoomId).Where(id => id != userId).Distinct().ToList());
+        }
+
+        var rows = SendGateQuery(db, chatRoomId, userId).ToList();
+
+        // 一人房（對方已經退出）、或對方那列使用者資料不在：都不在「對方帳號狀態」這條規則裡
+        var peer = rows.FirstOrDefault(x => x.UserId != userId && x.HasAccount);
+        var peerState = peer == null
+                        || AccountStateService.IsActive(peer.Status, peer.SuspendedUntil, DateTimeOffset.UtcNow)
+            ? null
+            : peer.Status;
+
+        return new ChatSendGate(
+            IsMember: rows.Any(x => x.UserId == userId),
+            IsFrozen: rows.Any(x => x.ReportedByCaller),
+            IsExpired: rows.Any(x => x.RoomExpired),
+            PeerState: peerState,
+            PeerIds: rows.Where(x => x.UserId != userId).Select(x => x.UserId).Distinct().ToList());
+    }
+
+    /// <summary>
+    /// GetSendGate 的那一句查詢：這間房每個成員一列（實際上就是兩列）。
+    /// 獨立成靜態方法是為了讓 QueryTranslationTests 能交給真的 PostgreSQL 驅動翻成 SQL。
+    /// </summary>
+    internal static IQueryable<SendGateRow> SendGateQuery(AppDbContext context, string chatRoomId, string callerId)
+    {
+        var userTarget = ReportTargetType.USER.ToString();
+        var resolved = ReportStatus.RESOLVED.ToString();
+        var selfHarm = ReportCategory.SELF_HARM.ToString();
+
+        return from member in context.ChatRoomUsers.AsNoTracking()
+               where member.ChatRoomId == chatRoomId
+               join account in context.Users.AsNoTracking() on member.UserId equals account.Id into accounts
+               from account in accounts.DefaultIfEmpty()
+               select new SendGateRow
+               {
+                   UserId = member.UserId,
+                   HasAccount = account != null,
+                   Status = account != null ? account.Status : null,
+                   SuspendedUntil = account != null ? account.SuspendedUntil : null,
+                   RoomExpired = context.ChatRooms.Any(r => r.Id == member.ChatRoomId && r.ExpiredAt != null),
+                   ReportedByCaller = member.UserId != callerId
+                                      && context.Reports.Any(r => r.ReporterId == callerId
+                                                                  && r.TargetType == userTarget
+                                                                  && r.Status == resolved
+                                                                  && r.Category != selfHarm
+                                                                  && r.ReportedUserId == member.UserId),
+               };
+    }
+
+    internal sealed class SendGateRow
+    {
+        public string UserId { get; init; } = "";
+        public bool HasAccount { get; init; }
+        public string? Status { get; init; }
+        public DateTimeOffset? SuspendedUntil { get; init; }
+        public bool RoomExpired { get; init; }
+        public bool ReportedByCaller { get; init; }
+    }
+
+    /// <summary>
+    /// 這間房的對方怎麼了。null＝正常，其餘是 AccountStatus 的字串。
+    ///
+    /// 為什麼要擋送出這一側：被處置的那個人自己在 Program.cs 的中介軟體就被
+    /// 401 擋住了，但另一邊完全不受影響——他照常打字、照常看到訊息送出去，
+    /// 而對面永遠不會讀到。那比「不能傳」更糟，因為他不知道。
+    /// </summary>
+    public string? PeerStateOf(string userId, string chatRoomId)
+        // 規則只有一份，在 GetSendGate 裡：一人房（對方已經退出）不在這條規則內
+        => GetSendGate(userId, chatRoomId).PeerState;
+
+    /// <summary>對方還收不收得到訊息。null 以外的狀態都收不到。</summary>
+    public bool IsPeerActive(string userId, string chatRoomId) => PeerStateOf(userId, chatRoomId) == null;
 
     /// <summary>
     /// 開一間聊天室。
@@ -442,14 +502,18 @@ public sealed class ChatService
             return null;
         }
 
+        // 訊息連同發話者現在的名字一起拿：以前是兩趟（先訊息、再拿名字）
         var quoted = db != null
-            ? db.ChatMessages.AsNoTracking()
-                .Where(x => x.Id == id && x.ChatRoomId == chatRoomId)
-                .Select(x => new { x.Id, x.SenderId, x.Content, x.IsRecalled })
-                .FirstOrDefault()
+            ? QuoteQuery(db, chatRoomId, id).FirstOrDefault()
             : storage.ReadCollection<ChatMessage>("chatMessages")
                 .Where(x => x.Id == id && x.ChatRoomId == chatRoomId)
-                .Select(x => new { x.Id, x.SenderId, x.Content, x.IsRecalled })
+                .Select(x => new QuoteRow
+                {
+                    Id = x.Id,
+                    Content = x.Content,
+                    IsRecalled = x.IsRecalled,
+                    Nickname = storage.ReadCollection<User>("users").FirstOrDefault(u => u.Id == x.SenderId)?.Nickname,
+                })
                 .FirstOrDefault();
 
         if (quoted == null)
@@ -457,9 +521,7 @@ public sealed class ChatService
             return null;
         }
 
-        var nickname = db != null
-            ? db.Users.AsNoTracking().Where(u => u.Id == quoted.SenderId).Select(u => u.Nickname).FirstOrDefault()
-            : storage.ReadCollection<User>("users").FirstOrDefault(u => u.Id == quoted.SenderId)?.Nickname;
+        var nickname = quoted.Nickname;
 
         // 收回的訊息不能靠引用復活。原本那段話由客戶端自己填，收回之後照樣引用得出來。
         var content = quoted.IsRecalled ? "（訊息已收回）" : quoted.Content;
@@ -470,6 +532,28 @@ public sealed class ChatService
             // quoted_content 是 varchar(2000)。舊訊息裡有整串 base64 的（最長 120 KB），
             // 不截斷的話引用一則就是一個 Npgsql 例外。
             Truncate(content, 2000));
+    }
+
+    /// <summary>被引用的那一則，限定在這間房裡。發話者的帳號不在了就沒有名字（顯示時退回「同頻使用者」）。</summary>
+    internal static IQueryable<QuoteRow> QuoteQuery(AppDbContext context, string chatRoomId, string messageId)
+        => from message in context.ChatMessages.AsNoTracking()
+           where message.Id == messageId && message.ChatRoomId == chatRoomId
+           join sender in context.Users.AsNoTracking() on message.SenderId equals sender.Id into senders
+           from sender in senders.DefaultIfEmpty()
+           select new QuoteRow
+           {
+               Id = message.Id,
+               Content = message.Content,
+               IsRecalled = message.IsRecalled,
+               Nickname = sender != null ? sender.Nickname : null,
+           };
+
+    internal sealed class QuoteRow
+    {
+        public string Id { get; init; } = "";
+        public string Content { get; init; } = "";
+        public bool IsRecalled { get; init; }
+        public string? Nickname { get; init; }
     }
 
     private static string Truncate(string value, int max)
@@ -954,6 +1038,19 @@ public sealed class ChatService
 /// 聊天列表一次要的資料。對方不存在或房間還沒有訊息時，後三個欄位會是 null，
 /// 前端照既有的退場邏輯處理（暱稱退回「同頻對話 xxxx」、預覽顯示「還沒開始聊天」）。
 /// </summary>
+/// <summary>送訊息前的檢查結果，見 ChatService.GetSendGate。</summary>
+public sealed record ChatSendGate(
+    bool IsMember,
+    bool IsFrozen,
+    bool IsExpired,
+    /// <summary>null＝正常，其餘是 AccountStatus 的字串。</summary>
+    string? PeerState,
+    /// <summary>除了呼叫者以外的成員。</summary>
+    List<string> PeerIds)
+{
+    public static ChatSendGate NotAMember { get; } = new(false, false, false, null, []);
+}
+
 public sealed record ChatRoomOverview(
     ChatRoom Room,
     string? PeerUserId,
