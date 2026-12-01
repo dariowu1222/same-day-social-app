@@ -309,4 +309,85 @@ public sealed class WriteEndpointInputTests
             User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Me)], "test")),
         },
     };
+
+    // ── 品管：controller 層用真的簽章儲存體 ──
+    private sealed class QaOk : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage r, CancellationToken ct)
+            => Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent("{}") });
+    }
+    private sealed class QaFactory : System.Net.Http.IHttpClientFactory
+    {
+        public System.Net.Http.HttpClient CreateClient(string name) => new(new QaOk());
+    }
+    private static readonly SameDaySocialApp.Infrastructure.Media.SupabaseMediaStorage QaStore = new(new QaFactory(),
+        Microsoft.Extensions.Options.Options.Create(new SameDaySocialApp.Infrastructure.Media.MediaOptions { SupabaseUrl = "https://proj.supabase.co", ServiceKey = "qa-key", Bucket = "media" }));
+    private static SameDaySocialApp.Infrastructure.Media.MediaUrlPolicy QaPolicy => new(QaStore);
+    private static string QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder f, string owner)
+        => QaStore.UploadAsync(f, [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0], "image/jpeg", owner).GetAwaiter().GetResult();
+    private const string QaOld = "https://proj.supabase.co/storage/v1/object/public/media/rants/0123456789abcdef0123456789abcdef.jpg";
+    private static RantsController QaRants(string name)
+    {
+        var db = TestWorld.Db(name); db.Users.Add(TestWorld.User(Me)); db.SaveChanges();
+        var services = new ServiceCollection(); services.AddSingleton(db);
+        var rs = new RantService(TestWorld.Storage(), new TodayAnalyzerService(), new ModerationService(), services.BuildServiceProvider());
+        return new RantsController(rs, QaPolicy) { ControllerContext = CallerIsMe() };
+    }
+    private static ProfileController QaProfile(AppDbContext db)
+    {
+        var services = new ServiceCollection(); services.AddSingleton(db);
+        return new ProfileController(TestWorld.Storage(), QaPolicy, services.BuildServiceProvider()) { ControllerContext = CallerIsMe() };
+    }
+
+    [Fact]
+    public void QA_PostWithSomeoneElsesSignedImageIsRejected()
+    {
+        var theirs = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Rants, "someone_else");
+        AssertRejected(QaRants(nameof(QA_PostWithSomeoneElsesSignedImageIsRejected)).Create(new CreateRantRequest("今天很累", RantMode.JUST_SAYING, ImageUrls: [theirs])), "INVALID_MEDIA_URL");
+    }
+
+    [Fact]
+    public void QA_PostWithMyOwnSignedImageIsAccepted()
+    {
+        var mine = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Rants, Me);
+        var thumb = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.RantThumbs, Me);
+        var result = QaRants(nameof(QA_PostWithMyOwnSignedImageIsAccepted)).Create(new CreateRantRequest("今天很累", RantMode.JUST_SAYING, ImageUrls: [mine], ThumbUrls: [thumb]));
+        Assert.IsNotType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public void QA_MyImageWithSomeoneElsesThumbIsRejected()
+    {
+        var mine = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Rants, Me);
+        var theirs = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.RantThumbs, "someone_else");
+        AssertRejected(QaRants(nameof(QA_MyImageWithSomeoneElsesThumbIsRejected)).Create(new CreateRantRequest("x", RantMode.JUST_SAYING, ImageUrls: [mine], ThumbUrls: [theirs])), "INVALID_MEDIA_URL");
+    }
+
+    [Fact]
+    public void QA_PostReferencingAPreSignatureFileIsRejected()
+        => AssertRejected(QaRants(nameof(QA_PostReferencingAPreSignatureFileIsRejected)).Create(new CreateRantRequest("x", RantMode.JUST_SAYING, ImageUrls: [QaOld])), "INVALID_MEDIA_URL");
+
+    [Fact]
+    public void QA_ReplyWithSomeoneElsesAudioIsRejected()
+    {
+        var theirs = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Rants, "someone_else");
+        AssertRejected(QaRants(nameof(QA_ReplyWithSomeoneElsesAudioIsRejected)).Reply("rant_any", new CreateReplyRequest("我懂", AudioUrl: theirs)), "INVALID_MEDIA_URL");
+    }
+
+    [Fact]
+    public async Task QA_AvatarFromSomeoneElseIsRejected()
+    {
+        var theirs = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Avatars, "someone_else");
+        var r = await QaProfile(SeedUser(nameof(QA_AvatarFromSomeoneElseIsRejected))).Update(Me, Request(photos: [theirs]), CancellationToken.None);
+        AssertRejected<User>(r, "INVALID_PHOTO_URL");
+    }
+
+    [Fact]
+    public async Task QA_KeepingAnOldAvatarAndAddingMyOwnIsAccepted()
+    {
+        const string old = "https://proj.supabase.co/storage/v1/object/public/media/avatars/0123456789abcdef0123456789abcdef.jpg";
+        var mine = QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Avatars, Me);
+        var r = await QaProfile(SeedUser(nameof(QA_KeepingAnOldAvatarAndAddingMyOwnIsAccepted), [old])).Update(Me, Request(bio: "改", photos: [old, mine]), CancellationToken.None);
+        Assert.Equal([old, mine], Payload(r).PhotoDataUrls);
+    }
 }
