@@ -18,13 +18,13 @@ export default function PostImageGallery({ images }: Props) {
   return (
     <div className={`post-gallery${single ? ' post-gallery-single' : ''}`} onClick={stop}>
       {single ? (
-        <button type="button" className="post-gallery-item" onClick={() => setLightboxIndex(0)}>
+        <button type="button" className="post-gallery-item" onClick={() => setLightboxIndex(0)} aria-label="放大看圖片">
           <img src={images[0].thumb} alt="圖片 1" loading="lazy" />
         </button>
       ) : (
         <HScroller className="post-gallery-scroller" navClassName="gallery-nav">
           {images.map((img, i) => (
-            <button key={`${img.full}-${i}`} type="button" className="post-gallery-item" onClick={() => setLightboxIndex(i)}>
+            <button key={`${img.full}-${i}`} type="button" className="post-gallery-item" onClick={() => setLightboxIndex(i)} aria-label={`放大看第 ${i + 1} 張圖片，共 ${images.length} 張`}>
               <img src={img.thumb} alt={`圖片 ${i + 1}`} loading="lazy" />
             </button>
           ))}

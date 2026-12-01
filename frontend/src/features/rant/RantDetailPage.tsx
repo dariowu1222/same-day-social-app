@@ -143,7 +143,7 @@ export default function RantDetailPage() {
     return (
       <div className="detail-page">
         <div className="detail-topbar">
-          <button className="detail-back-btn" onClick={() => navigate(-1)}><ChevronLeft size={22} /></button>
+          <button className="detail-back-btn" type="button" onClick={() => navigate(-1)} aria-label="返回"><ChevronLeft size={22} aria-hidden="true" /></button>
           <span className="detail-topbar-title">貼文</span>
         </div>
         <p style={{ padding: '24px', color: '#8a9e9c' }}>
@@ -157,7 +157,7 @@ export default function RantDetailPage() {
     <div className="detail-page">
       {/* 頂部導覽 */}
       <div className="detail-topbar">
-        <button className="detail-back-btn" onClick={() => navigate(-1)}><ChevronLeft size={22} /></button>
+        <button className="detail-back-btn" type="button" onClick={() => navigate(-1)} aria-label="返回"><ChevronLeft size={22} aria-hidden="true" /></button>
         <span className="detail-topbar-title">貼文</span>
         {/* 作者刪掉的貼文沒有東西可以複製連結、檢舉或再刪一次 */}
         {!post.isDeleted && (

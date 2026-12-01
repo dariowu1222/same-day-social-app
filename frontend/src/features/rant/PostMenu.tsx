@@ -23,6 +23,7 @@ export default function PostMenu({ postId, isOwner, onDelete, onReport }: Props)
   // 確認視窗開著沒
   const [confirming, setConfirming] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -33,6 +34,18 @@ export default function PostMenu({ postId, isOwner, onDelete, onReport }: Props)
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
+
+  // 選單開著時按 Esc 關閉，焦點回到「⋯」（跟 shared/ui/ActionMenu 一樣）
+  useEffect(() => {
+    if (!open) return
+    function handleKey(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return
+      setOpen(false)
+      triggerRef.current?.focus()
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => document.removeEventListener('keydown', handleKey)
+  }, [open])
 
   function copyLink() {
     const base = import.meta.env.VITE_APP_BASE_URL ?? window.location.origin
@@ -62,6 +75,7 @@ export default function PostMenu({ postId, isOwner, onDelete, onReport }: Props)
   return (
     <div className="post-menu-wrap" ref={menuRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="post-menu-trigger"
         onClick={() => setOpen((v) => !v)}
