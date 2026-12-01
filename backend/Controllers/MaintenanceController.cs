@@ -29,6 +29,20 @@ public sealed record PurgeReportContentResult(int Redacted, bool Ran);
 /// </summary>
 public sealed record PurgeDeletedRantsResult(int Replies, int Posts, int Redacted, bool Ran);
 
+/// <summary>孤兒檔清除請求。不帶 body（或 Paths 空的）＝只列清單。</summary>
+public sealed record MediaOrphanRequest(IReadOnlyList<string>? Paths, string? ListHash);
+
+public sealed record MediaOrphanItem(string Path, long Bytes, DateTimeOffset CreatedAt);
+
+/// <summary>
+/// Mode = "list" 或 "delete"。list 時 Orphans 是完整清單、ListHash 是它的指紋；
+/// delete 時 Deleted／Skipped 是結果。Unrecognized = 檔名不是上傳程式產生的格式、一律不動的檔數。Ran = false 代表沒有資料庫或 Storage 沒設定。
+/// </summary>
+public sealed record MediaOrphanResult(
+    string Mode, bool Ran, int Scanned, int Referenced, int TooNew,
+    int OrphanCount, long OrphanBytes, string ListHash, IReadOnlyList<MediaOrphanItem> Orphans,
+    int Deleted, int Skipped, long DeletedBytes, int Unrecognized = 0);
+
 /// <summary>
 /// 由排程打的維護端點。
 ///
@@ -46,6 +60,7 @@ public sealed class MaintenanceController(
     ChatExpiryService chatExpiry,
     ReportService reports,
     RantService rants,
+    MediaOrphanService orphans,
     IOptions<MaintenanceOptions> options,
     ILogger<MaintenanceController> logger) : ControllerBase
 {
@@ -170,8 +185,8 @@ public sealed class MaintenanceController(
     /// </summary>
     [AllowAnonymous]
     [HttpPost("purge-deleted-rants")]
-    public ActionResult<ApiResponse<PurgeDeletedRantsResult>> PurgeDeletedRants(
-        [FromHeader(Name = "X-Maintenance-Trigger")] string? secret)
+    public async Task<ActionResult<ApiResponse<PurgeDeletedRantsResult>>> PurgeDeletedRants(
+        [FromHeader(Name = "X-Maintenance-Trigger")] string? secret, CancellationToken ct)
     {
         var expected = options.Value.TriggerSecret;
         if (string.IsNullOrWhiteSpace(expected))
@@ -185,7 +200,11 @@ public sealed class MaintenanceController(
             return Unauthorized(ApiResponse<PurgeDeletedRantsResult>.Fail("UNAUTHORIZED", "密鑰不符"));
         }
 
-        var outcome = rants.PurgeDeleted();
+        var outcome = await rants.PurgeDeletedAsync(ct: ct);
+        if (outcome.MediaFailed)
+        {
+            logger.LogWarning("樹洞保留期滿的媒體檔刪除失敗，這一批資料列留到下次排程再試");
+        }
         if (outcome.Replies + outcome.Posts + outcome.Redacted > 0)
         {
             logger.LogInformation(
@@ -195,6 +214,60 @@ public sealed class MaintenanceController(
 
         return ApiResponse<PurgeDeletedRantsResult>.Ok(
             new PurgeDeletedRantsResult(outcome.Replies, outcome.Posts, outcome.Redacted, outcome.Ran));
+    }
+
+    /// <summary>
+    /// Storage 孤兒檔：預設只列清單；把核對過的清單原樣送回來才刪。
+    ///
+    /// 不排程，只給手動的 workflow 用（.github/workflows/media-orphans.yml）。
+    /// 刪除時 ListHash 必須是 Paths 的指紋——擋掉「清單被改過」或手滑送錯；
+    /// 服務端還會重新盤點一次，只刪這一刻仍然是孤兒的檔。細節見 MediaOrphanService。
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("media-orphans")]
+    public async Task<ActionResult<ApiResponse<MediaOrphanResult>>> MediaOrphans(
+        [FromHeader(Name = "X-Maintenance-Trigger")] string? secret,
+        [FromBody] MediaOrphanRequest? request,
+        CancellationToken ct)
+    {
+        var expected = options.Value.TriggerSecret;
+        if (string.IsNullOrWhiteSpace(expected))
+        {
+            return NotFound(ApiResponse<MediaOrphanResult>.Fail("MAINTENANCE_DISABLED", "維護端點未啟用"));
+        }
+
+        if (!FixedTimeEquals(secret, expected))
+        {
+            logger.LogWarning("孤兒檔端點收到錯誤的密鑰");
+            return Unauthorized(ApiResponse<MediaOrphanResult>.Fail("UNAUTHORIZED", "密鑰不符"));
+        }
+
+        var paths = request?.Paths ?? [];
+        if (paths.Count == 0)
+        {
+            var scan = await orphans.ScanAsync(ct: ct);
+            return ApiResponse<MediaOrphanResult>.Ok(new MediaOrphanResult(
+                "list", scan.Ran, scan.Scanned, scan.Referenced, scan.TooNew,
+                scan.Orphans.Count, scan.OrphanBytes, scan.ListHash,
+                scan.Orphans.Select(x => new MediaOrphanItem(x.Path, x.Bytes, x.CreatedAt)).ToList(),
+                0, 0, 0, scan.Unrecognized));
+        }
+
+        if (!string.Equals(request?.ListHash, MediaOrphanService.HashOf(paths), StringComparison.Ordinal))
+        {
+            return BadRequest(ApiResponse<MediaOrphanResult>.Fail("LIST_HASH_MISMATCH", "清單指紋不符，沒有刪任何檔案"));
+        }
+
+        var outcome = await orphans.DeleteAsync(paths, ct: ct);
+        if (outcome.Failed)
+        {
+            logger.LogWarning("孤兒檔刪除時 Storage 回錯誤，這次什麼都沒刪");
+            return StatusCode(502, ApiResponse<MediaOrphanResult>.Fail("MEDIA_DELETE_FAILED", "Storage 刪除失敗，沒有刪任何檔案"));
+        }
+        logger.LogInformation("孤兒檔清除：刪掉 {Deleted} 個、略過 {Skipped} 個", outcome.Deleted, outcome.Skipped);
+        return ApiResponse<MediaOrphanResult>.Ok(new MediaOrphanResult(
+            "delete", outcome.Ran, 0, 0, 0, 0, 0, request!.ListHash!, [],
+            outcome.Deleted, outcome.Skipped, outcome.DeletedBytes));
     }
 
     private static bool FixedTimeEquals(string? provided, string expected)

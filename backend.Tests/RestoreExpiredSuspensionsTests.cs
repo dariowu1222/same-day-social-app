@@ -157,7 +157,7 @@ public sealed class RestoreExpiredSuspensionsTests
             TestWorld.Storage(), new TodayAnalyzerService(), new ModerationService(), provider);
 
         return new MaintenanceController(
-            Service(db), chatExpiry, new ReportService(provider), rants,
+            Service(db), chatExpiry, new ReportService(provider), rants, new MediaOrphanService(provider),
             Options.Create(new MaintenanceOptions { TriggerSecret = secret }),
             NullLogger<MaintenanceController>.Instance);
     }

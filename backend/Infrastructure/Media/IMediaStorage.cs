@@ -19,4 +19,20 @@ public interface IMediaStorage
     /// 路徑完全由伺服器決定（白名單前綴 + 新的 GUID），呼叫端無法影響。
     /// </summary>
     Task<string> UploadAsync(MediaFolder folder, byte[] bytes, string contentType, CancellationToken ct = default);
+
+    /// <summary>
+    /// 刪除這些網址對應的檔案。不是自家網址的（外部、data:、別的 bucket）略過，不算失敗；
+    /// 檔案本來就不在也不算失敗。回傳 false＝儲存體回了錯誤，呼叫端要留著資料列、下次重試。
+    /// 預設實作什麼都不做（測試與未設定儲存體時用）。
+    /// </summary>
+    Task<bool> DeleteAsync(IReadOnlyCollection<string> urls, CancellationToken ct = default) => Task.FromResult(true);
+
+    /// <summary>
+    /// 列出某個資料夾底下的檔案（不含子資料夾本身）。孤兒檔盤點用。預設實作回空清單。
+    /// </summary>
+    Task<IReadOnlyList<StoredMediaObject>> ListAsync(string prefix, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<StoredMediaObject>>([]);
 }
+
+/// <summary>儲存體裡的一個檔案。Path 是 bucket 內的路徑（例如 rants/abc.jpg），Url 是公開網址。</summary>
+public sealed record StoredMediaObject(string Path, string Url, long Bytes, DateTimeOffset? CreatedAt);

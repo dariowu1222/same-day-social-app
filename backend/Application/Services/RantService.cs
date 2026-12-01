@@ -14,6 +14,7 @@ public sealed class RantService
     private readonly ModerationService moderation;
     private readonly AppDbContext? db;
     private readonly NotificationService? notifications;
+    private readonly SameDaySocialApp.Infrastructure.Media.IMediaStorage? media;
 
     public RantService(JsonStorageService storage, TodayAnalyzerService analyzer, ModerationService moderation, IServiceProvider services)
     {
@@ -22,6 +23,7 @@ public sealed class RantService
         this.moderation = moderation;
         db = services.GetService<AppDbContext>();
         notifications = services.GetService<NotificationService>();
+        media = services.GetService<SameDaySocialApp.Infrastructure.Media.IMediaStorage>();
     }
 
     // 單張上限（與前端 PostMediaInput 的 9 張一致）
@@ -1097,16 +1099,27 @@ public sealed class RantService
     ///    「還有回應」是連收回中、還沒滿 30 天的也算：那幾列也有自己的保留期要走完。
     ///
     /// 可以重複打：清空過的殼不會再被算進 Redacted，等底下的回應都沒了才會被刪掉。
+    ///
+    /// 媒體檔（2026-12-01 補上）：以前只刪資料列，圖片與語音留在 Storage 變成孤兒。
+    /// 現在先刪檔、成功才刪列；Storage 回錯誤的話這一批列留著，下次排程再試，
+    /// 不會出現「列刪了、檔案找不到是誰的」。
     /// </summary>
-    public RantPurgeOutcome PurgeDeleted(int retentionDays = 30)
+    public async Task<RantPurgeOutcome> PurgeDeletedAsync(int retentionDays = 30, CancellationToken ct = default)
     {
         if (db == null) return new RantPurgeOutcome(0, 0, 0, false);
 
         var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, retentionDays));
+        var mediaFailed = false;
 
         var staleReplies = db.RantReplies
             .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff)
             .ToList();
+        if (staleReplies.Count > 0
+            && !await DeleteMediaAsync(staleReplies.SelectMany(ReplyMedia), [], staleReplies.Select(x => x.Id).ToList(), ct))
+        {
+            mediaFailed = true;
+            staleReplies = [];
+        }
         if (staleReplies.Count > 0)
         {
             var replyIds = staleReplies.Select(x => x.Id).ToList();
@@ -1127,6 +1140,13 @@ public sealed class RantService
         var stalePosts = db.RantPosts
             .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff)
             .ToList();
+        // 刪除或清空，媒體都不再需要；清空過的殼已經沒有網址，不會重複刪
+        if (stalePosts.Count > 0
+            && !await DeleteMediaAsync(stalePosts.SelectMany(PostMedia), stalePosts.Select(x => x.Id).ToList(), [], ct))
+        {
+            mediaFailed = true;
+            stalePosts = [];
+        }
         var removed = 0;
         var redacted = 0;
         if (stalePosts.Count > 0)
@@ -1174,7 +1194,34 @@ public sealed class RantService
             db.SaveChanges();
         }
 
-        return new RantPurgeOutcome(staleReplies.Count, removed, redacted, true);
+        return new RantPurgeOutcome(staleReplies.Count, removed, redacted, true, mediaFailed);
+    }
+
+    private static IEnumerable<string> ReplyMedia(RantReplyRecord reply)
+        => new[] { reply.ImageUrl, reply.ThumbUrl, reply.AudioUrl }.Where(x => !string.IsNullOrWhiteSpace(x))!;
+
+    private static IEnumerable<string> PostMedia(RantPostRecord post)
+        => post.ImageUrls.Concat(post.ThumbUrls).Append(post.ImageUrl).Append(post.AudioUrl)
+            .Where(x => !string.IsNullOrWhiteSpace(x))!;
+
+    /// <summary>
+    /// 刪這一批列的媒體檔，但只刪「這一批以外沒有任何地方還指到」的。
+    /// 同一個網址可能被別的貼文、別人的大頭照、檢舉證據指到（品管 2026-12-01：發文只檢查是不是
+    /// 自家 Storage，不檢查是不是本人上傳的，所以可以借用別人的圖再刪文）。
+    /// 沒有設定儲存體（測試、本機）時沒有檔案可刪，當成成功。
+    /// </summary>
+    private async Task<bool> DeleteMediaAsync(
+        IEnumerable<string> urls, IReadOnlyCollection<string> purgingPostIds, IReadOnlyCollection<string> purgingReplyIds, CancellationToken ct)
+    {
+        var list = urls.Distinct().ToList();
+        if (list.Count == 0 || media == null || !media.IsConfigured || db == null) return true;
+
+        var stillUsed = await MediaOrphanService.ReferencedPathsAsync(db, purgingPostIds, purgingReplyIds, ct);
+        // 路徑不是上傳時會產生的格式（rants%2Fx.jpg、rants//x.jpg 之類的變形）一律不送：
+        // 比對用的字串跟刪掉的字串必須是同一個，認不得就不刪
+        list = list.Where(url => MediaOrphanService.PathIn(url) is { } path && !stillUsed.Contains(path)).ToList();
+        if (list.Count == 0) return true;
+        return await media.DeleteAsync(list, ct);
     }
 }
 
@@ -1182,4 +1229,5 @@ public sealed class RantService
 /// 清一次的結果。Replies＝刪掉幾則收回的回應、Posts＝刪掉幾篇貼文、
 /// Redacted＝清空幾篇底下還有回應的貼文。Ran 為 false 代表沒有資料庫，什麼都沒做。
 /// </summary>
-public sealed record RantPurgeOutcome(int Replies, int Posts, int Redacted, bool Ran);
+/// MediaFailed＝Storage 刪檔失敗，有一批列留到下次（只寫進紀錄，不改端點回應格式）。
+public sealed record RantPurgeOutcome(int Replies, int Posts, int Redacted, bool Ran, bool MediaFailed = false);
