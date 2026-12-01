@@ -61,8 +61,16 @@ export default function PostMenu({ postId, isOwner, onDelete, onReport }: Props)
 
   return (
     <div className="post-menu-wrap" ref={menuRef}>
-      <button className="post-menu-trigger" onClick={() => setOpen((v) => !v)} title="更多">
-        <MoreHorizontal size={18} />
+      <button
+        type="button"
+        className="post-menu-trigger"
+        onClick={() => setOpen((v) => !v)}
+        title="更多"
+        aria-label="貼文的更多操作"
+        aria-haspopup="menu"
+        aria-expanded={open}
+      >
+        <MoreHorizontal size={18} aria-hidden="true" />
       </button>
 
       {open && (
