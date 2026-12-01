@@ -291,4 +291,42 @@ public sealed class ChatMessageInputTests
     }
 
     private static ChatService Service(string databaseName) => Service(Seed(databaseName));
+
+    // ── 品管：controller 層用真的簽章儲存體 ──
+    private sealed class QaOk : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage r, CancellationToken ct)
+            => Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent("{}") });
+    }
+    private sealed class QaFactory : System.Net.Http.IHttpClientFactory
+    {
+        public System.Net.Http.HttpClient CreateClient(string name) => new(new QaOk());
+    }
+    private static readonly SameDaySocialApp.Infrastructure.Media.SupabaseMediaStorage QaStore = new(new QaFactory(),
+        Microsoft.Extensions.Options.Options.Create(new SameDaySocialApp.Infrastructure.Media.MediaOptions { SupabaseUrl = "https://proj.supabase.co", ServiceKey = "qa-key", Bucket = "media" }));
+    private static SameDaySocialApp.Infrastructure.Media.MediaUrlPolicy QaPolicy => new(QaStore);
+    private static string QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder f, string owner)
+        => QaStore.UploadAsync(f, [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0], "image/jpeg", owner).GetAwaiter().GetResult();
+    private const string QaOld = "https://proj.supabase.co/storage/v1/object/public/media/rants/0123456789abcdef0123456789abcdef.jpg";
+    private static Task<ActionResult<ApiResponse<ChatMessage>>> QaSend(string name, string content)
+    {
+        var db = Seed(name);
+        db.ChatRoomUsers.AddRange(new ChatRoomUserRecord { Id = "member_me", ChatRoomId = MyRoom, UserId = Me }, new ChatRoomUserRecord { Id = "member_peer", ChatRoomId = MyRoom, UserId = Peer });
+        db.ChatRooms.Add(new ChatRoomRecord { Id = MyRoom }); db.SaveChanges();
+        var c = new ChatsController(Service(db), QaPolicy, new SilentHub())
+        { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, Me)], "test")) } } };
+        return c.SendMessage(MyRoom, new SendMessageRequest(content));
+    }
+
+    [Fact]
+    public async Task QA_ForwardingThePeersImageIsRejected()
+        => AssertRejected(await QaSend(nameof(QA_ForwardingThePeersImageIsRejected), QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Chats, Peer)), "INVALID_MEDIA_URL");
+
+    [Fact]
+    public async Task QA_SendingMyOwnImageWorks()
+        => Assert.NotNull(Payload(await QaSend(nameof(QA_SendingMyOwnImageWorks), QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Chats, Me))));
+
+    [Fact]
+    public async Task QA_PlainTextWithAUrlInsideStillWorks()
+        => Assert.NotNull(Payload(await QaSend(nameof(QA_PlainTextWithAUrlInsideStillWorks), "你看這張 " + QaUpload(SameDaySocialApp.Infrastructure.Media.MediaFolder.Chats, Peer))));
 }
