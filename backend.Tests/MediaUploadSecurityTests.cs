@@ -193,7 +193,16 @@ public sealed class MediaUploadSecurityTests
     private static Task<ActionResult<ApiResponse<MediaUploadResponse>>> Upload(
         IMediaStorage storage, string dataUrl, string? folder)
         => new MediaController(storage, new ProductionEnvironment())
-            .Upload(new MediaUploadRequest(dataUrl, folder), CancellationToken.None);
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+                {
+                    User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                        [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "user_uploader")], "test")),
+                },
+            },
+        }.Upload(new MediaUploadRequest(dataUrl, folder), CancellationToken.None);
 
     /// <summary>上傳到哪、上傳了什麼——以及最重要的，到底有沒有被呼叫。</summary>
     private sealed class RecordingStorage : IMediaStorage

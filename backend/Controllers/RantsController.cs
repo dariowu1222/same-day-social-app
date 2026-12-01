@@ -295,7 +295,7 @@ public sealed class RantsController(RantService rantService, MediaUrlPolicy medi
     /// null 與空字串是「這則沒有附媒體」，照常放行。
     /// </summary>
     private bool MediaIsOurs(IEnumerable<string?> urls)
-        => urls.Where(u => !string.IsNullOrWhiteSpace(u)).All(mediaUrls.IsOwn);
+        => urls.Where(u => !string.IsNullOrWhiteSpace(u)).All(u => mediaUrls.IsOwnedBy(u, CallerId));
 }
 
 // 這兩個 record 以前的第一個欄位是 Nickname，由客戶端自己填。userId 取自 JWT、
