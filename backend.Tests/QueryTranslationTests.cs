@@ -111,6 +111,45 @@ public sealed class QueryTranslationTests
         Assert.DoesNotContain("content", sql);
     }
 
+    /// <summary>
+    /// 送訊息前的那幾關要是「一句」SQL：成員連同帳號狀態、房間到期、檢舉成立，
+    /// 一起回來。翻成兩句以上就白併了——後端到資料庫一趟 50–75 毫秒。
+    /// </summary>
+    [Fact]
+    public void TheSendGateIsASingleStatement()
+    {
+        using var db = Postgres();
+
+        var sql = ChatService.SendGateQuery(db, "chat_ours", "user_me").ToQueryString();
+
+        Assert.Equal(1, Count(sql, "FROM chat_room_users"));
+        Assert.Contains("LEFT JOIN users", sql);
+        Assert.Contains("chat_rooms", sql);
+        Assert.Contains("expired_at", sql);
+        Assert.Contains("reports", sql);
+        Assert.Contains("SELF_HARM", sql);
+        Assert.Contains("RESOLVED", sql);
+        Assert.Equal(2, Count(sql, "EXISTS"));
+        // 只拿判斷用的欄位：帳號那一側是狀態與停權期限，不是整列使用者資料
+        Assert.DoesNotContain("photo_data_urls", sql);
+        Assert.DoesNotContain("nickname", sql);
+    }
+
+    /// <summary>引用：訊息與發話者現在的名字同一句拿，而且限定在這間房。</summary>
+    [Fact]
+    public void TheQuotedMessageAndItsSenderNameComeTogether()
+    {
+        using var db = Postgres();
+
+        var sql = ChatService.QuoteQuery(db, "chat_ours", "message_peer").ToQueryString();
+
+        Assert.Contains("FROM chat_messages", sql);
+        Assert.Contains("LEFT JOIN users", sql);
+        Assert.Contains("chat_room_id", sql);
+        Assert.Contains("nickname", sql);
+        Assert.DoesNotContain("photo_data_urls", sql);
+    }
+
     private static int Count(string text, string needle)
     {
         var count = 0;

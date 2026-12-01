@@ -71,7 +71,10 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
     [HttpPost("{chatRoomId}/messages")]
     public async Task<ActionResult<ApiResponse<ChatMessage>>> SendMessage(string chatRoomId, [FromBody] SendMessageRequest request)
     {
-        if (!IsMember(chatRoomId)) return Forbid();
+        // 成員資格、凍結、到期、對方帳號狀態、要通知誰：一趟資料庫問完（見 GetSendGate）。
+        // 下面每一關的順序與回報的代碼都跟以前一樣，只是不再各自去問一次。
+        var gate = chatService.GetSendGate(CallerId, chatRoomId);
+        if (!gate.IsMember) return Forbid();
 
         // Content 宣告為不可為 null，但 JSON 送 null 照樣會進來，
         // 而服務層第一件事就是 content.Trim()——以前這裡是一個 500。
@@ -94,7 +97,7 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
 
         // 檢舉經後台審核成立之後這間房就唯讀了。前端已經把輸入列換成說明，
         // 但那只是畫面——舊的分頁、送到一半的請求都還是會打進來。
-        if (chatService.GetFrozenRoomIds(CallerId, [chatRoomId]).Count > 0)
+        if (gate.IsFrozen)
         {
             return BadRequest(ApiResponse<ChatMessage>.Fail(
                 "CHAT_ROOM_REPORTED", "你檢舉的對象已經被處置，這段對話無法再傳送訊息"));
@@ -102,7 +105,7 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
 
         // 閒置到期也會讓房間唯讀。跟上面分開回報：兩者的原因完全不同，
         // 前端要據此顯示不一樣的說明，共用一個代碼就只能對使用者說錯話。
-        if (chatService.GetExpiredRoomIds([chatRoomId]).Count > 0)
+        if (gate.IsExpired)
         {
             return BadRequest(ApiResponse<ChatMessage>.Fail(
                 "CHAT_ROOM_EXPIRED", "這個聊天室因為太久沒有往來已經關閉，無法再傳送訊息"));
@@ -111,7 +114,7 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
         // 對方被停權／封鎖／註銷。他自己在 Program.cs 的中介軟體就被 401 擋住了，
         // 但這一側完全不受影響——照常打字、照常看到訊息送出去，而對面永遠讀不到。
         // 那比「不能傳」更糟，因為送出的人不知道。
-        var peerState = chatService.PeerStateOf(CallerId, chatRoomId);
+        var peerState = gate.PeerState;
         if (peerState != null)
         {
             // 畫面上本來就會換成說明，這一句是防萬一（例如停權剛好發生在
@@ -129,10 +132,7 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
         // 房間群組只有在聊天頁才 join，但未讀徽章在任何分頁都要會動。
         // 所以對「除了自己以外的成員」的個人群組再推一則極小的事件——
         // 收件端不需要知道任何 room id，也不必為此 join 房間。
-        var peerIds = chatService.GetRoomMemberIds(chatRoomId)
-            .Where(id => id != CallerId)
-            .Distinct()
-            .ToList();
+        var peerIds = gate.PeerIds;
         if (peerIds.Count > 0)
         {
             await chatHub.Clients
