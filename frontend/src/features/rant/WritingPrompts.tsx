@@ -38,7 +38,8 @@ export default function WritingPrompts({ selected, onPick }: { selected: string 
   return (
     <div className="wp">
       <div className="wp-head">
-        <span className="wp-title">寫作引導</span>
+        {/* 跟同一頁的「想被怎麼回應」「標籤」同一個小標樣式 */}
+        <h2 className="new-post-label wp-title">寫作引導</h2>
         <button type="button" className="wp-toggle" onClick={toggle} aria-pressed={!hidden}>
           {hidden ? '打開引導' : '收起引導'}
         </button>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronRight, ExternalLink, RotateCcw, Sparkles } from 'lucide-react'
 import ConfirmDialog from '../../shared/ui/ConfirmDialog'
 import { getPlans, getPlusStatus, mockPlus, restorePlus, type MockAction, type Plan, type PlusStatus } from './api'
 import { remembered } from './fakeBilling'
@@ -68,12 +68,11 @@ export default function PlanManagePage() {
 
   return (
     <div className="page plus-page">
-      <div className="detail-topbar">
-        <button className="detail-back-btn" type="button" onClick={() => navigate(-1)} aria-label="返回">
-          <ChevronLeft size={22} />
-        </button>
-        <span className="detail-topbar-title">方案與訂閱</span>
-      </div>
+      {/* 頂列跟設定頁同一款（PM 定案） */}
+      <header className="me-header is-sub">
+        <button className="me-back" type="button" onClick={() => navigate(-1)} aria-label="返回">‹</button>
+        <h1>方案與訂閱</h1>
+      </header>
 
       {failed && <p className="plus-note" style={{ padding: 24 }}>{COPY.loadFailed}</p>}
 
@@ -91,7 +90,7 @@ export default function PlanManagePage() {
             </div>
           )}
 
-          <div className="plan-manage-current">
+          <div className="set-card plan-manage-current">
             <p className="plan-manage-name">{subscribed ? COPY.title : '免費版'}</p>
             {subscribed && plan && <p className="plan-manage-meta">{priceTag(plan.price, plan.period)}・{STATUS_TEXT[status.status]}</p>}
             {status.status === 'trial' && status.trialEndsAt && (
@@ -109,20 +108,24 @@ export default function PlanManagePage() {
             )}
           </div>
 
-          <div className="plan-manage-list">
+          <div className="set-card plan-manage-list">
             {subscribed && (
-              <button type="button" className="plan-manage-item" onClick={() => flash(status.isTest ? COPY.manageTestNote : COPY.manageCancel)}>
-                {COPY.manageCancel}
-                <ChevronRight size={18} aria-hidden="true" />
+              <button type="button" className="set-row" onClick={() => flash(status.isTest ? COPY.manageTestNote : COPY.manageCancel)}>
+                {/* 會離開 App 到 Google Play，用外連圖示先講清楚 */}
+                <span className="set-row-seat" style={{ background: '#eef0f6' }}><ExternalLink size={17} strokeWidth={1.9} style={{ color: '#5a70a8' }} /></span>
+                <span className="set-row-text"><span className="set-row-title">{COPY.manageCancel}</span></span>
+                <ChevronRight size={15} className="set-row-chevron" aria-hidden="true" />
               </button>
             )}
-            <button type="button" className="plan-manage-item" disabled={restoring} onClick={() => void restore()}>
-              {restoring ? COPY.restoring : COPY.restore}
-              <ChevronRight size={18} aria-hidden="true" />
+            <button type="button" className="set-row" disabled={restoring} onClick={() => void restore()}>
+              <span className="set-row-seat" style={{ background: '#e9f2ec' }}><RotateCcw size={17} strokeWidth={1.9} style={{ color: '#4a8a62' }} /></span>
+              <span className="set-row-text"><span className="set-row-title">{restoring ? COPY.restoring : COPY.restore}</span></span>
+              <ChevronRight size={15} className="set-row-chevron" aria-hidden="true" />
             </button>
-            <button type="button" className="plan-manage-item" onClick={() => navigate('/appearance?owned=1')}>
-              {COPY.ownedAppearance}
-              <ChevronRight size={18} aria-hidden="true" />
+            <button type="button" className="set-row" onClick={() => navigate('/appearance?owned=1')}>
+              <span className="set-row-seat" style={{ background: '#fdf0e4' }}><Sparkles size={17} strokeWidth={1.9} style={{ color: '#c88a3c' }} /></span>
+              <span className="set-row-text"><span className="set-row-title">{COPY.ownedAppearance}</span></span>
+              <ChevronRight size={15} className="set-row-chevron" aria-hidden="true" />
             </button>
           </div>
 

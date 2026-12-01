@@ -23,14 +23,14 @@
 
 .review-section-head h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--theme-title);
 }
 
 .review-note {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--theme-muted);
   line-height: 1.6;
 }
@@ -86,7 +86,7 @@
 [data-theme="dark"] .review-day.is-empty .review-dot,
 [data-theme="dark"] .review-year-cell.is-empty { opacity: 1; }
 
-.review-entry-mood { margin: 0; font-weight: 800; }
+.review-entry-mood { margin: 0; font-weight: 700; }
 
 .review-day.is-open .review-dot { transform: translateY(-2px); box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18); }
 
@@ -210,8 +210,8 @@
   background: var(--theme-tag-bg);
 }
 
-.review-month-title { margin: 0; font-weight: 800; }
-.review-month-text { margin: 0; line-height: 1.6; }
+.review-month-title { margin: 0; font-size: 15px; font-weight: 700; }
+.review-month-text { margin: 0; font-size: 13px; line-height: 1.6; }
 
 .review-month-mood {
   width: 42px;
@@ -267,7 +267,7 @@
 .review-ai-text { margin: 0; line-height: 1.8; }
 
 .review-consent { display: grid; gap: 10px; }
-.review-consent p { margin: 0; line-height: 1.7; }
+.review-consent p { margin: 0; font-size: 13px; line-height: 1.7; }
 
 .review-footer {
   display: flex;

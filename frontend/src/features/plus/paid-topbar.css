@@ -2,6 +2,13 @@
  * 付費頁面的頂列。.detail-topbar-title／.detail-back-btn 是樹洞詳情頁的樣式，顏色寫死成深色，
  * 夜間在這幾頁幾乎看不見（品管 2026-11-29）。這裡改用主題變數，日夜與付費配色都跟著走。
  * 只有付費頁面 import，主線建置不受影響。
+ *
+ * 字級（2026-12-01 使用者指出付費頁字太大，對齊主線）：沒有另外指定的文字一律 14px，
+ * 主線同類文字是 13–14px；瀏覽器預設的 16px 是這幾頁偏大的主因。
+ * 頁面主標 20／區塊標題 15／卡片標題 14–15／內文 14／說明 13／小字與附註 12／標籤 11–12；
+ * 主按鈕沿用全站的 keycap-btn（16px），不另外縮。
  */
-:is(.plus-page, .review-page, .gratitude-page, .ap-page, .ap-preview) .detail-topbar-title { color: var(--theme-title); }
-:is(.plus-page, .review-page, .gratitude-page, .ap-page, .ap-preview) .detail-back-btn { color: var(--theme-text); }
+:is(.plus-page, .review-page, .gratitude-page, .ap-page, .ap-preview, .plus-success) { font-size: 14px; }
+/* 付費子頁的頂列改用設定頁的 .me-header／.me-back（PM 定案，含夜間）。只剩外觀預覽的全螢幕面板還用詳情頁頂列 */
+.ap-preview .detail-topbar-title { color: var(--theme-title); }
+.ap-preview .detail-back-btn { color: var(--theme-text); }

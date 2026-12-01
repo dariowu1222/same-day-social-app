@@ -9,11 +9,12 @@ import './export.css'
 const COPY = {
   row: '匯出我的資料',
   rowReady: '下載我的資料',
+  rowHint: '整理成檔案，準備好會通知你',
   until: (date: string) => `${date}前可以下載`,
   title: '匯出我的資料',
   includes: ['今日紀錄', '我發的樹洞貼文和回應', '收到的感謝', '收藏的回應', '回顧成品（每月心情卡、年度回顧冊、AI 月回顧）', '個人資料'],
   excludes: '別人寫的內容只會附上你回應或收藏的那一則，不會匯出其他人的完整資料',
-  format: '格式是一個 JSON 檔，可以用文字編輯器打開',
+  format: '格式是一個 JSON 檔，可以用文字編輯器打開，在 App 裡會打開分享面板，選一個地方存下來',
   start: '開始準備',
   preparing: '正在整理你的資料，可以先離開，好了會在通知中心告訴你',
   ready: '你的資料已經整理好了',
@@ -73,12 +74,13 @@ export default function ExportDataRow() {
 
   return (
     <>
-      <button type="button" className="export-row" onClick={() => (downloadable ? void download() : setSheet({ kind: 'intro' }))}>
-        <span className="export-row-text">
-          <span className="export-row-title">{downloadable ? COPY.rowReady : COPY.row}</span>
-          {downloadable && <span className="export-row-hint">{COPY.until(twDate(latest.expiresAt))}</span>}
+      {/* 跟同頁的開關列同款 .settings-row（UI 手機驗收）：標題＋一行說明＋箭頭，沒有底色；狀態寫在說明那一行 */}
+      <button type="button" className="settings-row export-row" onClick={() => (downloadable ? void download() : setSheet({ kind: 'intro' }))}>
+        <span className="settings-row-text">
+          <span className="settings-row-label">{downloadable ? COPY.rowReady : COPY.row}</span>
+          <span className="settings-row-hint">{downloadable ? COPY.until(twDate(latest.expiresAt)) : COPY.rowHint}</span>
         </span>
-        <ChevronRight size={18} aria-hidden="true" />
+        <ChevronRight size={16} className="export-row-chevron" aria-hidden="true" />
       </button>
 
       {sheet.kind !== 'closed' && createPortal(

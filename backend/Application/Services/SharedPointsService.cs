@@ -60,7 +60,26 @@ public static class SharedPointsService
     private static readonly HashSet<string> EmotionNames = Enum.GetNames<EmotionTag>().ToHashSet();
     private const string ResponseCompatible = "RESPONSE_COMPATIBLE";
 
+    /// <summary>
+    /// 卡片上方那一句配對理由（MatchService.BuildReason）已經講了的主題。共同點清單略過同主題的那一點，
+    /// 免得「你們今天都遇到工作壓力相關的事情」下面又一行「你們今天都提到工作壓力的事」（PM 2026-12-01）。
+    /// </summary>
+    private static string? KindTheReasonAlreadySays(Domain.Enums.MatchType type) => type switch
+    {
+        Domain.Enums.MatchType.SAME_EVENT => "event",
+        Domain.Enums.MatchType.SAME_EMOTION => "emotion",
+        Domain.Enums.MatchType.COMPLEMENTARY => "response",
+        Domain.Enums.MatchType.SAME_INTEREST => "interest",
+        _ => null,
+    };
+
     public static List<SharedPoint> For(MatchResponse card, User me)
+    {
+        var skip = KindTheReasonAlreadySays(card.MatchType);
+        return Collect(card, me).Where(x => x.Kind != skip).Take(MaxPoints).ToList();
+    }
+
+    private static List<SharedPoint> Collect(MatchResponse card, User me)
     {
         var points = new List<SharedPoint>();
         var tags = card.SharedTags ?? [];
@@ -117,7 +136,7 @@ public static class SharedPointsService
             points.Add(new SharedPoint("city", $"都在{card.City}"));
         }
 
-        return points.Take(MaxPoints).ToList();
+        return points;
     }
 
     private static string Label(string code) => Labels.TryGetValue(code, out var label) ? label : code;

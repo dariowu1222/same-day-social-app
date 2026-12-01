@@ -45,7 +45,7 @@
 
 .caught-card-text {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--theme-title);
 }
@@ -63,6 +63,7 @@
   border: 0;
   padding: 8px 4px;
   font: inherit;
+  font-size: 13px;
   color: var(--theme-muted);
   cursor: pointer;
 }
@@ -97,24 +98,26 @@ button.gratitude-item { cursor: pointer; }
 
 .gratitude-item-quote {
   margin: 0;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
 }
 
 .gratitude-item-meta {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--theme-muted);
 }
 
 .gratitude-item-body {
   margin: 0;
+  font-size: 14px;
   white-space: pre-wrap;
   line-height: 1.6;
 }
 
 .gratitude-item-gone {
   margin: 0;
+  font-size: 13px;
   color: var(--theme-muted);
 }
 
@@ -128,6 +131,7 @@ button.gratitude-item { cursor: pointer; }
 .gratitude-empty {
   padding: 48px 24px;
   text-align: center;
+  font-size: 14px;
   color: var(--theme-muted);
 }
 
@@ -135,7 +139,7 @@ button.gratitude-item { cursor: pointer; }
 .caught-count-row {
   padding: 14px 0 6px;
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
 }
 

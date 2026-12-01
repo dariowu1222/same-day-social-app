@@ -655,8 +655,17 @@ public sealed class ChatService
     {
         if (db == null)
         {
+            // 檔案模式（本機測試）：暱稱、照片、最後一則也補上，聊天列表才看得出是誰、聊到哪
+            var users = storage.ReadCollection<User>("users").ToDictionary(x => x.Id);
+            var messages = storage.ReadCollection<ChatMessage>("chatMessages");
             return GetRoomsByUser(userId)
-                .Select(room => new ChatRoomOverview(room, PeerOf(room, userId), null, null, null, false, null))
+                .Select(room =>
+                {
+                    var peerId = PeerOf(room, userId);
+                    var peer = peerId != null ? users.GetValueOrDefault(peerId) : null;
+                    var last = messages.Where(m => m.ChatRoomId == room.Id).MaxBy(m => m.CreatedAt);
+                    return new ChatRoomOverview(room, peerId, peer?.Nickname, peer?.PhotoDataUrls.FirstOrDefault(), ToPreview(last), false, null);
+                })
                 .ToList();
         }
 

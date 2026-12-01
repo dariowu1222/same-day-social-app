@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
 import { tagLabel } from '../../shared/lib/tagLabels'
 import PlusIntroSheet from '../plus/PlusIntroSheet'
 import { twDate } from '../plus/format'
@@ -48,7 +47,7 @@ const INTROS = {
   events: { title: '常見的事', description: '這段日子裡，最常放在心上的是哪些事' },
   month: { title: '每月心情卡', description: '每個月一張卡，收起那個月的樣子' },
   year: { title: '這一年的你', description: '一本年度回顧冊，翻翻這一年走過的路' },
-  ai: { title: 'AI 月回顧', description: '每個月初，替你把上個月寫下的今日整理成一段話，只有你自己看得到' },
+  ai: { title: 'AI 月回顧', description: '打開上個月的回顧時，替你把那個月寫下的今日整理成一段話，只有你自己看得到' },
 }
 
 function taipeiParts(date = new Date()) {
@@ -171,12 +170,11 @@ export default function ReviewPage() {
 
   return (
     <div className="page review-page">
-      <div className="detail-topbar">
-        <button className="detail-back-btn" type="button" onClick={() => navigate(-1)} aria-label="返回">
-          <ChevronLeft size={22} />
-        </button>
-        <span className="detail-topbar-title">我的回顧</span>
-      </div>
+      {/* 頂列跟設定頁同一款（PM 定案） */}
+      <header className="me-header is-sub">
+        <button className="me-back" type="button" onClick={() => navigate(-1)} aria-label="返回">‹</button>
+        <h1>我的回顧</h1>
+      </header>
 
       {/* 1. 最近 7 天（免費） */}
       <Section title="最近 7 天">
@@ -310,7 +308,7 @@ export default function ReviewPage() {
         )}
       >
         {ai === 'locked' && <Frost onIntro={() => setIntro('ai')} />}
-        {ai === 'consent' && <p className="review-note">開啟之後，每個月初會替你把上個月整理成一段話</p>}
+        {ai === 'consent' && <p className="review-note">開啟之後，打開上個月的回顧時會替你整理成一段話</p>}
         {typeof ai === 'object' && ai && (
           ai.enoughData
             ? <div className="review-ai"><p className="review-month-title">{monthLabel(previousMonth)}</p><p className="review-ai-text">{ai.text}</p></div>
@@ -331,7 +329,7 @@ export default function ReviewPage() {
           <div className="report-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="開啟 AI 月回顧">
             <div className="report-head"><span className="report-title">開啟 AI 月回顧</span></div>
             <div className="report-body review-consent">
-              <p>每個月初，我們會把你上個月自己寫的今日內容交給第三方 AI 服務（OpenAI，位於美國）分析</p>
+              <p>打開上個月的回顧時，才會把那個月你自己寫的今日紀錄交給第三方 AI 服務（OpenAI，位於美國）整理</p>
               <p>只分析你自己寫的內容，不包含別人的回應或聊天</p>
               <p>分析結果只有你自己看得到，也不會拿去配對</p>
               <p>隨時可以關掉，關掉後不再送出新的內容</p>

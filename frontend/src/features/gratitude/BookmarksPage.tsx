@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft } from 'lucide-react'
 import { getBookmarks, unbookmarkReply, type BookmarkItem } from './api'
 import './gratitude.css'
 import '../plus/paid-topbar.css'
@@ -36,12 +35,11 @@ export default function BookmarksPage() {
 
   return (
     <div className="page gratitude-page">
-      <div className="detail-topbar">
-        <button className="detail-back-btn" type="button" onClick={() => navigate(-1)} aria-label="返回">
-          <ChevronLeft size={22} />
-        </button>
-        <span className="detail-topbar-title">收藏的回應</span>
-      </div>
+      {/* 頂列跟設定頁同一款（PM 定案） */}
+      <header className="me-header is-sub">
+        <button className="me-back" type="button" onClick={() => navigate(-1)} aria-label="返回">‹</button>
+        <h1>收藏的回應</h1>
+      </header>
 
       {failed && <p className="gratitude-empty">暫時讀不到，請稍後再試</p>}
       {items?.length === 0 && <p className="gratitude-empty">讓你好過一點的回應，可以收在這裡</p>}

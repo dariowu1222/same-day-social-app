@@ -19,7 +19,13 @@ export function SharedPointsList({ points }: { points: SharedPoint[] | undefined
   return (
     <div className="shared-points">
       <p className="swipe-today-label">你們今天的共同點</p>
-      <ul>{points.map((p) => <li key={p.kind + p.text}>{p.text}</li>)}</ul>
+      {/* 每點一條，沿用卡片上方配對理由那條的樣式（UI 校對） */}
+      {points.map((p) => (
+        <div key={p.kind + p.text} className="swipe-resonance-strip shared-points-strip">
+          <span className="swipe-resonance-dot" />
+          <span>{p.text}</span>
+        </div>
+      ))}
     </div>
   )
 }

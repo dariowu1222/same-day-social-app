@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import PlusMark from './PlusMark'
 import { getPlans, getPlusStatus, purchasePlus, restorePlus, type Plan, type PlusStatus } from './api'
 import { fakeToken, remembered, rememberPurchase, type FakeOutcome } from './fakeBilling'
 import { COPY, daysFromNow, priceTag, twDate } from './format'
 import './plus.css'
+import './paid-topbar.css'
 
 type Step =
   | { kind: 'closed' }
@@ -106,15 +107,14 @@ export default function PlusPlanPage() {
   return (
     <div className="page plus-page">
       <div className="plus-topbar">
-        <button className="detail-back-btn" type="button" onClick={() => navigate(-1)} aria-label="返回">
-          <ChevronLeft size={22} />
-        </button>
+        {/* 跟設定頁同一款圓形返回鍵（PM 定案）；方案頁沒有標題 */}
+        <button className="me-back" type="button" onClick={() => navigate(-1)} aria-label="返回">‹</button>
         <button className="plus-skip" type="button" onClick={() => navigate(-1)}>{COPY.skip}</button>
       </div>
 
       {/* 主視覺縮成一行，把首屏讓給方案卡（PM 定案、規格 S1） */}
       <div className="plus-hero">
-        <p className="plus-hero-title"><PlusMark size={40} />{COPY.title}</p>
+        <p className="plus-hero-title"><PlusMark size={32} />{COPY.title}</p>
         <p className="plus-hero-tagline">{COPY.tagline}</p>
       </div>
 
@@ -166,12 +166,17 @@ export default function PlusPlanPage() {
 
           {/* 功能介紹放在方案選擇之後：月繳／年繳要在首屏、不用捲動就看得到（PM 定案） */}
           <section className="plus-section" aria-label="Plus 包含的功能">
-            {COPY.features.map((feature) => (
-              <div key={feature.key} className="plus-feature">
-                <p className="plus-feature-title">{feature.title}</p>
-                <p className="plus-feature-desc">{feature.desc}</p>
-              </div>
-            ))}
+            {/* 一張卡、多列，分隔線跟設定頁的 .set-card／.set-row 一致（UI 校對） */}
+            <div className="set-card plus-feature-card">
+              {COPY.features.map((feature) => (
+                <div key={feature.key} className="set-row plus-feature-row">
+                  <span className="set-row-text">
+                    <span className="plus-feature-title">{feature.title}</span>
+                    <span className="plus-feature-desc">{feature.desc}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
             <p className="plus-note">{COPY.oneTimeNote}</p>
             {/* 不能收起，排在功能之後、條款之前（規格 S1） */}
             <div className="plus-free-card">{COPY.freeForever}</div>
@@ -282,11 +287,14 @@ export default function PlusPlanPage() {
             )}
           </div>
           <div className="plus-success-list plus-fade">
-            {COPY.features.map((feature) => (
-              <button key={feature.key} type="button" className="plus-feature" onClick={() => navigate(feature.to)}>
-                <span className="plus-feature-title">{feature.title}</span>
-              </button>
-            ))}
+            <div className="set-card plus-feature-card">
+              {COPY.features.map((feature) => (
+                <button key={feature.key} type="button" className="set-row" onClick={() => navigate(feature.to)}>
+                  <span className="set-row-text"><span className="plus-feature-title">{feature.title}</span></span>
+                  <ChevronRight size={15} className="set-row-chevron" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
           </div>
           <div className="plus-success-actions plus-fade">
             <button type="button" className="keycap-btn plus-cta" onClick={() => navigate('/review')}>{COPY.successPrimary}</button>

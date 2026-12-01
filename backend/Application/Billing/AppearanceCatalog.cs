@@ -48,8 +48,8 @@ public sealed record AvatarBatch(string ProductId, int OffsetMonths)
 /// 2026-11-29 PM 定案的價格：外觀主題每款 NT$60；樹洞分身造型免費 4 款、付費每批 4 到 6 款整批 NT$90，不拆賣。
 /// 螢火蟲款式與聊天背景比照主題 NT$60（PM 2026-11-29 確認）。
 ///
-/// 主題三款與分身 10 款照 UI 規格 S17、S18 定稿（色票與紋樣在前端）。螢火蟲款式與聊天背景的付費款
-/// 還是研發佔位，等 UI 設計。代號一旦用了就不改意思（資料庫存的是代號）。
+/// 主題三款與分身 10 款照 UI 規格 S17、S18 定稿（色票與紋樣在前端）。螢火蟲款式與聊天背景這次不賣
+/// （PM 2026-11-29）：只留現有的免費預設款，前端也不顯示這兩個分頁。代號一旦用了就不改意思（資料庫存的是代號）。
 ///
 /// 規則：沒有稀有款、限量款、發光特效、動態效果；付費款與免費款質感相同（UI 負責）。
 /// </summary>
@@ -69,11 +69,9 @@ public static class AppearanceCatalog
 
         // 螢火蟲款式
         new("firefly_default", AppearanceTypes.Firefly, "螢火蟲", null, "firefly_default"),
-        new("firefly_warm", AppearanceTypes.Firefly, "暖光", "firefly_warm", "firefly_warm"),
 
         // 聊天背景
         new("chat_bg_default", AppearanceTypes.ChatBackground, "預設", null, "chat_bg_default"),
-        new("chat_bg_paper", AppearanceTypes.ChatBackground, "紙張", "chat_bg_paper", "chat_bg_paper"),
 
         // 樹洞分身造型（UI 規格 S18 定稿）：素面是沒選的預設，另外免費 4 款
         new("avatar_plain", AppearanceTypes.AvatarStyle, "素面", null, "avatar_plain"),

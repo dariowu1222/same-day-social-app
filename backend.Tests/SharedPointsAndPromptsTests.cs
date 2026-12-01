@@ -37,8 +37,9 @@ public sealed class SharedPointsAndPromptsTests
         List<string>? personality = null,
         string? city = null,
         string bio = "",
-        string summary = "")
-        => new("match_1", "user_them", "對方", 80, Domain.Enums.MatchType.SAME_EVENT, sharedTags ?? [], "理由", "破冰", summary,
+        string summary = "",
+        Domain.Enums.MatchType type = Domain.Enums.MatchType.TASK_COMPATIBLE)
+        => new("match_1", "user_them", "對方", 80, type, sharedTags ?? [], "理由", "破冰", summary,
             Age: 28, City: city, Bio: bio, Interests: interests ?? [], Photos: [], PersonalityTags: personality ?? []);
 
     // ── 共同點 ──
@@ -60,6 +61,29 @@ public sealed class SharedPointsAndPromptsTests
             "都喜歡影視",
         ], points.Select(x => x.Text));
         Assert.All(points, x => Assert.DoesNotContain("%", x.Text));
+    }
+
+    /// <summary>
+    /// 卡片上方那句配對理由已經講的主題，清單不再重複（PM 2026-12-01）：
+    /// 同事件的卡不列「都提到工作壓力的事」，同情緒的不列「都有點累」，以此類推；其他點照常、仍最多 4 點。
+    /// </summary>
+    [Theory]
+    [InlineData(Domain.Enums.MatchType.SAME_EVENT, "event")]
+    [InlineData(Domain.Enums.MatchType.SAME_EMOTION, "emotion")]
+    [InlineData(Domain.Enums.MatchType.COMPLEMENTARY, "response")]
+    [InlineData(Domain.Enums.MatchType.SAME_INTEREST, "interest")]
+    public void ThePointTheReasonAlreadySaysIsNotRepeated(Domain.Enums.MatchType type, string kind)
+    {
+        var card = Card(
+            sharedTags: [nameof(EventType.WORK_STRESS), nameof(EmotionTag.TIRED), "RESPONSE_COMPATIBLE"],
+            interests: ["MOVIE"],
+            city: "台北市",
+            type: type);
+
+        var points = SharedPointsService.For(card, Me);
+
+        Assert.DoesNotContain(points, x => x.Kind == kind);
+        Assert.Equal(4, points.Count);
     }
 
     [Fact]

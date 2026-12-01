@@ -63,6 +63,9 @@ if (-not (Test-Path $dataDir)) {
     New-Item -ItemType Directory -Path $dataDir | Out-Null
     Copy-Item (Join-Path $worktree 'backend\Data\*.json') $dataDir
     Write-Host "已建立 $dataDir（從 backend\Data 複製）"
+    # backend\Data 的 users.json 是舊格式，後端讀不到 id、牌堆會是空的；順便補上配對卡要顯示的欄位。
+    # 之後要讓牌堆重新發，手動再跑一次：node scripts/paid-local-reset-matches.mjs
+    node (Join-Path $worktree 'scripts\paid-local-reset-matches.mjs')
 }
 
 Write-Host "分支：$branch"

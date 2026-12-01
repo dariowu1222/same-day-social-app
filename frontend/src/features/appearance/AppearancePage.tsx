@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { useTheme } from '../../shared/theme/ThemeContext'
 import { avatarLetter, avatarTone } from '../rant/rantAvatar'
@@ -13,10 +13,9 @@ import { applyPalette, PALETTES, paletteOf, paletteStyle } from './palettes'
 import './appearance.css'
 import '../plus/paid-topbar.css'
 
+// 螢火蟲款式與聊天背景這次不做（PM 2026-11-29），之後再排
 const TABS: { type: StoreType; label: string }[] = [
   { type: 'theme', label: '主題配色' },
-  { type: 'firefly', label: '螢火蟲款式' },
-  { type: 'chat_bg', label: '聊天背景' },
   { type: 'avatar_style', label: '樹洞分身' },
 ]
 
@@ -198,12 +197,11 @@ export default function AppearancePage() {
 
   return (
     <div className="page ap-page">
-      <div className="detail-topbar">
-        <button className="detail-back-btn" type="button" onClick={() => navigate(-1)} aria-label="返回">
-          <ChevronLeft size={22} />
-        </button>
-        <span className="detail-topbar-title">{ownedOnly ? '已購買的外觀與造型' : '外觀'}</span>
-      </div>
+      {/* 頂列跟設定頁同一款（PM 定案） */}
+      <header className="me-header is-sub">
+        <button className="me-back" type="button" onClick={() => navigate(-1)} aria-label="返回">‹</button>
+        <h1>{ownedOnly ? '已購買的外觀與造型' : '外觀'}</h1>
+      </header>
 
       <div className="ap-tabs" role="tablist">
         {TABS.map((t) => (

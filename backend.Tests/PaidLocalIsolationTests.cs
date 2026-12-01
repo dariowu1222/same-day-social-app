@@ -166,6 +166,35 @@ public sealed class PaidLocalIsolationTests
         Assert.False(Directory.Exists(Path.Combine(environment.ContentRootPath, "Data")));
     }
 
+    /// <summary>
+    /// [JsonIgnore] 是「不往 API 送」，檔案模式的存檔要留著：以前樹洞貼文的作者 id 存不進檔案，
+    /// 列表把作者不在的貼文濾掉，檔案模式的樹洞牆永遠是空的（2026-12-01 截圖時查到）。
+    /// API 的序列化不受影響，作者 id 照樣不往外送。
+    /// </summary>
+    [Fact]
+    public void FileStorageKeepsFieldsTheApiHides()
+    {
+        var storage = new JsonStorageService(new Environment());
+        var post = new SameDaySocialApp.Domain.Entities.RantPost
+        {
+            Id = "rant_1",
+            UserId = "user_author",
+            IsHidden = true,
+            Replies = [new SameDaySocialApp.Domain.Entities.RantReply { Id = "reply_1", UserId = "user_replier" }],
+        };
+
+        storage.InsertOne("rantPosts", post);
+        var back = Assert.Single(storage.ReadCollection<SameDaySocialApp.Domain.Entities.RantPost>("rantPosts"));
+
+        Assert.Equal("user_author", back.UserId);
+        Assert.True(back.IsHidden);
+        Assert.Equal("user_replier", back.Replies[0].UserId);
+
+        var api = System.Text.Json.JsonSerializer.Serialize(post, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("user_author", api);
+        Assert.DoesNotContain("user_replier", api);
+    }
+
     private sealed class Environment : IWebHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Testing";

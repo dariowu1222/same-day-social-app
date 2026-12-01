@@ -1,27 +1,23 @@
 /* 匯出我的資料（UI 規格 S24）。只有付費分支會載入。 */
 
+/* 外觀全部吃 .settings-row（含夜間），這裡只把 button 的預設樣式拿掉，並跟上方說明文字之間補一條同色分隔線 */
 .export-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   width: 100%;
-  margin-top: 12px;
-  padding: 14px 16px;
+  margin-top: 10px;
   border: 0;
-  border-radius: 14px;
-  background: var(--theme-tag-bg);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.06);
+  border-top: 0.5px solid #ece2d4;
+  border-radius: 0;
+  background: none;
   font: inherit;
-  color: var(--theme-text);
+  font-weight: 400;
+  color: inherit;
   text-align: left;
   cursor: pointer;
 }
+.export-row-chevron { flex: none; color: #c5b8a6; }
+[data-theme="dark"] .export-row { border-top-color: rgba(168, 212, 204, 0.12); }
+[data-theme="dark"] .export-row-chevron { color: rgba(168, 212, 204, 0.55); }
 
-.export-row-text { display: grid; gap: 2px; }
-.export-row-title { font-weight: 800; }
-.export-row-hint { font-size: 13px; color: var(--theme-muted); }
-
-.export-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; line-height: 1.6; }
-.export-note { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--theme-muted); }
-.export-status { margin: 0; padding: 12px 0; line-height: 1.7; font-weight: 700; }
+.export-list { margin: 0; font-size: 14px; padding-left: 20px; display: grid; gap: 4px; line-height: 1.6; }
+.export-note { margin: 10px 0 0; font-size: 13px; line-height: 1.6; color: var(--theme-muted); }
+.export-status { margin: 0; padding: 12px 0; font-size: 14px; line-height: 1.7; font-weight: 700; }

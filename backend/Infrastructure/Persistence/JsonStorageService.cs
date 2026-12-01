@@ -1,5 +1,7 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace SameDaySocialApp.Infrastructure.Persistence;
 
@@ -10,8 +12,38 @@ public sealed class JsonStorageService
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new JsonStringEnumConverter() },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { KeepIgnoredPropertiesInFiles } },
     };
+
+    /// <summary>
+    /// 標了 [JsonIgnore] 的欄位（例如 RantPost.UserId、IsHidden）是「不往 API 回應送」，不是「不用存」。
+    /// 檔案模式的存檔以前也吃同一個屬性，作者 id 根本存不進檔案，樹洞列表又會濾掉作者不在的貼文——
+    /// 檔案模式的樹洞牆因此永遠是空的。這裡只在存檔用的序列化設定把這些欄位加回來；
+    /// API 用的是另一套設定，回應照樣不帶這些欄位。
+    /// </summary>
+    private static void KeepIgnoredPropertiesInFiles(JsonTypeInfo typeInfo)
+    {
+        if (typeInfo.Kind != JsonTypeInfoKind.Object) return;
+
+        foreach (var property in typeInfo.Type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetCustomAttribute<JsonIgnoreAttribute>() == null) continue;
+            if (!property.CanRead || !property.CanWrite || property.GetIndexParameters().Length > 0) continue;
+
+            var name = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+            // 有的版本會把忽略的欄位留在清單裡、只是拿掉讀寫；有的直接不放。兩種都補回來。
+            var info = typeInfo.Properties.FirstOrDefault(x => x.Name == name);
+            if (info == null)
+            {
+                info = typeInfo.CreateJsonPropertyInfo(property.PropertyType, name);
+                typeInfo.Properties.Add(info);
+            }
+            info.Get = property.GetValue;
+            info.Set = property.SetValue;
+            info.ShouldSerialize = null;
+        }
+    }
 
     public const string DataPathKey = "Storage:JsonDataPath";
 

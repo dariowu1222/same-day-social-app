@@ -3,15 +3,16 @@
 .wp { display: grid; gap: 8px; margin-bottom: 10px; }
 
 .wp-head { display: flex; justify-content: space-between; align-items: center; }
-.wp-title { font-size: 13px; font-weight: 800; color: var(--theme-muted); }
+/* 小標用 .new-post-label（跟「想被怎麼回應」「標籤」一樣），這裡只補掉 h2 的預設外距 */
+.wp-title { margin: 0 2px; }
 
 .wp-toggle {
-  padding: 4px 8px;
+  padding: 2px 4px;
   border: 0;
   background: none;
   font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--theme-muted);
   cursor: pointer;
 }
@@ -30,7 +31,7 @@
 .wp-group {
   flex: none;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--theme-title);
   white-space: nowrap;
 }
@@ -43,7 +44,7 @@
   background: var(--theme-card-bg);
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.08), inset 0 0 0 1.5px var(--theme-card-border);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--theme-text);
   white-space: nowrap;
   cursor: pointer;

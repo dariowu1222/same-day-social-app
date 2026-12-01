@@ -19,6 +19,7 @@
   background: none;
   border: 0;
   font: inherit;
+  font-size: 14px;
   font-weight: 700;
   color: var(--theme-muted);
   padding: 10px 12px;
@@ -28,8 +29,8 @@
 .plus-hero {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 8px 24px 20px;
+  gap: 4px;
+  padding: 4px 24px 16px;
   text-align: center;
 }
 
@@ -38,13 +39,14 @@
   align-items: center;
   gap: 10px;
   margin: 0;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 800;
   color: var(--theme-title);
 }
 
 .plus-hero-tagline {
   margin: 0;
+  font-size: 13px;
   color: var(--theme-muted);
 }
 
@@ -56,9 +58,9 @@
 
 .plus-feature {
   display: grid;
-  gap: 4px;
-  padding: 16px;
-  border-radius: 18px;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 16px;
   background: var(--theme-card-bg);
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.06);
   text-align: left;
@@ -68,24 +70,31 @@
   width: 100%;
 }
 
+/* 功能清單：設定頁的卡片樣式。沒有圖示座，分隔線從左邊內距開始；只是介紹、不能點 */
+.plus-feature-card .set-row + .set-row::before { left: 14px; }
+.plus-feature-row { cursor: default; }
+.plus-feature-row:active { background: transparent; }
+.plus-feature-card .plus-feature-title { color: var(--theme-text); }
+
 .plus-feature-title {
   margin: 0;
-  font-weight: 800;
-  font-size: 16px;
+  font-weight: 700;
+  font-size: 14px;
 }
 
 .plus-feature-desc,
 .plus-note {
   margin: 0;
   color: var(--theme-muted);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
 .plus-free-card {
-  padding: 14px 16px;
+  padding: 12px 14px;
   border-radius: 16px;
   background: rgba(76, 175, 125, 0.1);
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -97,9 +106,9 @@
 
 .plus-plan {
   display: grid;
-  gap: 4px;
-  align-content: start;
-  padding: 16px 14px;
+  gap: 2px;
+  align-content: center; /* 月繳只有一行價格，跟年繳並排時上下置中（UI 校對） */
+  padding: 12px;
   border-radius: 18px;
   border: 2px solid transparent;
   background: var(--theme-card-bg);
@@ -119,13 +128,13 @@
 }
 
 .plus-plan-price {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 800;
   white-space: nowrap; /* 「NT$1,190／年」不要把「年」擠到下一行 */
 }
 
 .plus-plan-hint {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--theme-muted);
 }
 
@@ -135,7 +144,7 @@
   padding: 14px 16px;
   border-radius: 16px;
   background: var(--theme-card-bg);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.7;
   color: var(--theme-text);
 }
@@ -188,6 +197,7 @@
   background: none;
   border: 0;
   font: inherit;
+  font-size: 14px;
   font-weight: 700;
   color: var(--theme-muted);
   padding: 10px;
@@ -217,6 +227,7 @@
   display: grid;
   gap: 10px;
   margin: 0;
+  font-size: 14px;
 }
 
 .plus-sheet-row {
@@ -260,9 +271,9 @@
   padding: 8px 0 4px;
 }
 
-.plus-fail-title { margin: 0; font-size: 18px; font-weight: 800; }
-.plus-fail-reason { margin: 0; color: var(--theme-muted); }
-.plus-fail-nocharge { margin: 0; font-weight: 700; }
+.plus-fail-title { margin: 0; font-size: 16px; font-weight: 700; }
+.plus-fail-reason { margin: 0; font-size: 14px; color: var(--theme-muted); }
+.plus-fail-nocharge { margin: 0; font-size: 14px; font-weight: 700; }
 
 /* ── 購買成功：交疊過場（S5）三拍 ── */
 
@@ -279,8 +290,8 @@
   text-align: center;
 }
 
-.plus-success-title { margin: 0; font-size: 22px; font-weight: 800; }
-.plus-success-sub { margin: 0; color: var(--theme-muted); }
+.plus-success-title { margin: 0; font-size: 20px; font-weight: 800; }
+.plus-success-sub { margin: 0; font-size: 14px; color: var(--theme-muted); }
 
 .plus-success-list {
   display: grid;
@@ -351,8 +362,8 @@
   flex: 1;
 }
 
-.me-plan-card-title { font-weight: 800; }
-.me-plan-card-desc { font-size: 13px; color: var(--theme-muted); }
+.me-plan-card-title { font-size: 15px; font-weight: 700; }
+.me-plan-card-desc { font-size: 12px; color: var(--theme-muted); }
 
 .me-plan-wrap {
   display: grid;
@@ -368,8 +379,8 @@
   background: rgba(76, 175, 125, 0.12);
 }
 
-.plus-notice-title { margin: 0; font-weight: 800; }
-.plus-notice-text { margin: 0; font-size: 14px; line-height: 1.6; }
+.plus-notice-title { margin: 0; font-size: 14px; font-weight: 700; }
+.plus-notice-text { margin: 0; font-size: 13px; line-height: 1.6; }
 
 .plus-notice-actions {
   display: flex;
@@ -393,40 +404,20 @@
   padding: 12px 16px 32px;
 }
 
+/* 跟下面的列表同一張 .set-card 的背景、框線、圓角（UI 校對：同一頁只有一種外框） */
 .plan-manage-current {
   display: grid;
   gap: 6px;
-  padding: 16px;
-  border-radius: 18px;
-  background: var(--theme-card-bg);
+  padding: 14px;
 }
 
 .plan-manage-current p { margin: 0; }
-.plan-manage-name { font-size: 18px; font-weight: 800; }
-.plan-manage-meta { color: var(--theme-muted); font-size: 14px; }
+.plan-manage-name { font-size: 15px; font-weight: 700; }
+.plan-manage-meta { color: var(--theme-muted); font-size: 13px; }
 
-.plan-manage-list {
-  display: grid;
-  border-radius: 18px;
-  overflow: hidden;
-  background: var(--theme-card-bg);
-}
-
-.plan-manage-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 700;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.plan-manage-item + .plan-manage-item { box-shadow: 0 -1px 0 var(--theme-divider) inset; }
+/* 列表沿用設定頁的 .set-card／.set-row 加圖示座（PM 定案），分隔線起點用設定頁預設 */
+.plan-manage-list .set-row-title { color: var(--theme-text); }
+.plan-manage-list .set-row:disabled { cursor: default; opacity: 0.6; }
 
 .plan-manage-test {
   display: grid;
@@ -447,11 +438,19 @@
 .plan-manage-test-buttons button {
   padding: 8px 12px;
   border-radius: 12px;
-  border: 0;
-  background: var(--theme-card-bg);
+  border: 0.5px solid #ece2d4;
+  background: #fbf8f3;
   font: inherit;
   font-size: 13px;
   font-weight: 700;
   color: inherit;
   cursor: pointer;
 }
+
+/* 夜間：測試按鈕保留膠囊底色與框線，跟 .set-card 夜間同一組（UI 手機驗收） */
+[data-theme="dark"] .plan-manage-test-buttons button {
+  background: rgba(22, 40, 32, 0.9);
+  border-color: #2a4035;
+  color: #d4ede8;
+}
+[data-theme="dark"] .plan-manage-test-buttons button:disabled { color: rgba(212, 237, 232, 0.4); }
