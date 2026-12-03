@@ -56,8 +56,7 @@ export default function ReportsPage() {
     const on = !r.legalHold
     let note: string | undefined
     if (on) {
-      const input = window.prompt('設為保存中：這筆檢舉與指到的內容不會被清除，直到手動解除
-請填來函機關或案號（會記在審核軌跡）')
+      const input = window.prompt('設為保存中：這筆檢舉與指到的內容不會被清除，直到手動解除\n請填來函機關或案號（會記在審核軌跡）')
       if (input === null) return
       note = input.trim() || undefined
     } else if (!window.confirm('解除保存中？之後會照一般期限清除')) {
