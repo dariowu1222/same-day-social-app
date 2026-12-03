@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getReports, reviewReport, type ModerationReport, type ReportSource, type ReportStatus } from '../api'
+import { getReportContent, getReports, reviewReport, type ModerationReport, type ReportSource, type ReportStatus } from '../api'
 import { CATEGORY_LABEL, SeverityBadge, TARGET_LABEL, formatDate } from '../ui'
 
 export default function ReportsPage() {
@@ -93,7 +93,9 @@ export default function ReportsPage() {
 
             <div style={{ marginBottom: 8 }}>
               <div className="stat-label">{r.systemFlag ? '內容（發出當下的快照）' : '被檢舉內容（檢舉當下的快照）'}</div>
-              <div className="snapshot">{r.contextSnapshot || '（無內容）'}</div>
+              {r.targetType === 'CHAT_MESSAGE'
+                ? <ChatSnapshot reportId={r.id} />
+                : <div className="snapshot">{r.contextSnapshot || '（無內容）'}</div>}
             </div>
 
             <div className="field-row">
@@ -186,5 +188,35 @@ export default function ReportsPage() {
         ))}
       </div>
     </>
+  )
+}
+
+/**
+ * 私人聊天的檢舉內容：預設不顯示，按了才向後端要，每按一次後端都留查看紀錄（誰、何時、哪一筆）。
+ * 內容是檢舉當下留存的被檢舉訊息與前後各最多 5 則
+ */
+function ChatSnapshot({ reportId }: { reportId: string }) {
+  const [text, setText] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'loading' | 'shown' | 'error'>('idle')
+
+  async function load() {
+    setState('loading')
+    try {
+      setText(await getReportContent(reportId))
+      setState('shown')
+    } catch {
+      setState('error')
+    }
+  }
+
+  if (state === 'shown') return <div className="snapshot">{text || '（無內容）'}</div>
+  return (
+    <div className="snapshot">
+      <div style={{ marginBottom: 6 }}>私人聊天的內容要按了才會顯示，查看會留下紀錄（誰、什麼時候、哪一筆檢舉）</div>
+      <button className="btn" type="button" onClick={load} disabled={state === 'loading'}>
+        {state === 'loading' ? '載入中…' : '查看被檢舉的訊息與前後內容'}
+      </button>
+      {state === 'error' && <div className="msg msg-error" style={{ marginTop: 6 }}>載入失敗，請再試一次</div>}
+    </div>
   )
 }

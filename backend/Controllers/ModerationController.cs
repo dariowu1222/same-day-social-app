@@ -54,7 +54,8 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
             r.Severity,
             r.Status.ToString(),
             r.Detail,
-            r.ContextSnapshot,
+            // 私人聊天不放進清單：要逐筆按「查看」才拿得到，每次查看都留紀錄（隱私權政策承諾）
+            r.TargetType == ReportTargetType.CHAT_MESSAGE ? null : r.ContextSnapshot,
             r.ReportedUserId,
             reports.CountAgainstUser(r.ReportedUserId),
             r.CreatedAt,
@@ -74,6 +75,22 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
 
         reports.LogAudit(CallerId, "VIEW_QUEUE", null, $"status={status}, 筆數={dto.Count}");
         return ApiResponse<List<ModerationReportDto>>.Ok(dto);
+    }
+
+    /// <summary>
+    /// 看某一筆檢舉的內容快照（聊天是被檢舉訊息與前後各最多 5 則）。
+    /// 每次呼叫都寫一筆 VIEW_REPORT_CONTENT：誰、什麼時候、哪一筆檢舉。
+    /// </summary>
+    [HttpGet("reports/{reportId}/content")]
+    public ActionResult<ApiResponse<string?>> Content(string reportId)
+    {
+        if (Denied()) return NotFound();
+
+        var report = reports.Find(reportId);
+        if (report == null) return NotFound(ApiResponse<string?>.Fail("REPORT_NOT_FOUND", "找不到這筆檢舉"));
+
+        reports.LogAudit(CallerId, "VIEW_REPORT_CONTENT", report.Id, report.TargetType.ToString());
+        return ApiResponse<string?>.Ok(report.ContextSnapshot);
     }
 
     [HttpPost("reports/{reportId}/review")]
