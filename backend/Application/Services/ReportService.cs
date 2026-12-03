@@ -553,6 +553,12 @@ public sealed class ReportService
     }
 
 
+    /// <summary>違法內容下架後的保存天數（性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條）。</summary>
+    public const int IllegalTakedownRetentionDays = 180;
+
+    /// <summary>成立後要保存 180 天的檢舉分類。</summary>
+    public static readonly ReportCategory[] IllegalTakedownCategories = [ReportCategory.SEXUAL];
+
     /// <summary>
     /// 把處理完超過保留期的檢舉「清空內容」——不是刪列。
     ///
@@ -574,20 +580,29 @@ public sealed class ReportService
     ///     日後申訴時查不出當初為什麼那樣判。
     ///
     /// 以處理時間（reviewed_at）起算，不是建立時間：使用者要的是「處理完保留 30 天」。
+    /// 成立、駁回、退回都算處理完；駁回不清的話，系統標記上線後誤報會一直累積。
+    ///
+    /// 例外：性相關檢舉被認定成立（已下架）的，保留 <see cref="IllegalTakedownRetentionDays"/> 天。
+    /// 性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條要求平台下架後保存相關資料 180 天供偵查。
     /// 可以重複打：已經清空的列不會再被掃到。
     /// </summary>
     public PurgeOutcome PurgeOldOutcomes(int retentionDays = 30)
     {
         if (db == null) return new PurgeOutcome(0, false);
 
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, retentionDays));
+        var now = DateTimeOffset.UtcNow;
+        var cutoff = now.AddDays(-Math.Max(1, retentionDays));
+        var legalCutoff = now.AddDays(-Math.Max(IllegalTakedownRetentionDays, retentionDays));
         var resolved = ReportStatus.RESOLVED.ToString();
         var restored = ReportStatus.RESTORED.ToString();
+        var dismissed = ReportStatus.DISMISSED.ToString();
+        var legalHold = IllegalTakedownCategories.Select(c => c.ToString()).ToList();
 
         var stale = db.Reports
-            .Where(x => (x.Status == resolved || x.Status == restored)
+            .Where(x => (x.Status == resolved || x.Status == restored || x.Status == dismissed)
                         && x.ReviewedAt != null
                         && x.ReviewedAt < cutoff
+                        && !(x.Status == resolved && legalHold.Contains(x.Category) && x.ReviewedAt >= legalCutoff)
                         && (x.Detail != null || x.ContextSnapshot != null))
             .ToList();
 

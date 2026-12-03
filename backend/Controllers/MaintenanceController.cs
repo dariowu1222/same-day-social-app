@@ -139,7 +139,7 @@ public sealed class MaintenanceController(
 
 
     /// <summary>
-    /// 清掉處理完超過 30 天的檢舉內容（detail 與 context_snapshot）。
+    /// 清掉處理完超過 30 天的檢舉內容（detail 與 context_snapshot）；性相關檢舉成立的保留 180 天。
     ///
     /// 清空而不是刪列：聊天室的凍結與推播靜音都是「reports 裡還存在那一列
     /// RESOLVED」即時算出來的，刪掉等於解除對騷擾者的處置，而受害者不會

@@ -379,24 +379,36 @@ public sealed class ModerationRestoreTests
         Assert.NotNull(db.Reports.Single().ContextSnapshot);
     }
 
-    /// <summary>
-    /// 已駁回不在清理範圍內——使用者指定的是「已處理」與「已退回」兩種。
-    ///
-    /// 這一條同時釘住狀態過濾本身：另一條「待處理不清」是靠 reviewed_at 為 null
-    /// 擋掉的，把狀態條件改成永遠成立也不會讓它轉紅。
-    ///
-    /// 附帶一提，只清這兩種會讓留下來的內容偏向「不成立的檢舉」，久了翻舊帳時
-    /// 看到的都是誤報。要不要把已駁回也納入是產品決定，不是我該自己擴大的範圍。
-    /// </summary>
-    [Fact]
-    public void DismissedReportsAreOutsideTheCleanupScope()
+    /// <summary>駁回的也要清（系統標記上線後誤報會大量累積），一樣保留 30 天。</summary>
+    [Theory]
+    [InlineData(31, 1)]
+    [InlineData(29, 0)]
+    public void DismissedReportsAreClearedAfterThirtyDays(int daysAgo, int redacted)
     {
-        const string name = nameof(DismissedReportsAreOutsideTheCleanupScope);
+        var name = nameof(DismissedReportsAreClearedAfterThirtyDays) + daysAgo;
         var (service, db) = Build(name, hidden: false, reportCount: 0);
-        MarkHandled(db, ReportStatus.DISMISSED, daysAgo: 400);
+        MarkHandled(db, ReportStatus.DISMISSED, daysAgo);
 
-        Assert.Equal(0, service.PurgeOldOutcomes().Redacted);
-        Assert.NotNull(db.Reports.Single().ContextSnapshot);
+        Assert.Equal(redacted, service.PurgeOldOutcomes().Redacted);
+    }
+
+    /// <summary>
+    /// 性相關檢舉成立（已下架）要保存 180 天供偵查（性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條）。
+    /// 駁回或退回的不算違法，照 30 天清。
+    /// </summary>
+    [Theory]
+    [InlineData(ReportStatus.RESOLVED, 31, 0)]
+    [InlineData(ReportStatus.RESOLVED, 179, 0)]
+    [InlineData(ReportStatus.RESOLVED, 181, 1)]
+    [InlineData(ReportStatus.DISMISSED, 31, 1)]
+    [InlineData(ReportStatus.RESTORED, 31, 1)]
+    public void SexualTakedownsAreKeptForOneHundredEightyDays(ReportStatus status, int daysAgo, int redacted)
+    {
+        var name = $"{nameof(SexualTakedownsAreKeptForOneHundredEightyDays)}{status}{daysAgo}";
+        var (service, db) = Build(name, hidden: false, reportCount: 0);
+        MarkHandled(db, status, daysAgo, ReportCategory.SEXUAL);
+
+        Assert.Equal(redacted, service.PurgeOldOutcomes().Redacted);
     }
 
     /// <summary>還沒處理的永遠不清，不管它躺了多久。</summary>
@@ -430,9 +442,10 @@ public sealed class ModerationRestoreTests
     // ── 測試資料 ──
 
     /// <summary>把那筆檢舉標成處理完畢、附上內容、並把處理時間往前推。</summary>
-    private static void MarkHandled(AppDbContext db, ReportStatus status, int daysAgo)
+    private static void MarkHandled(AppDbContext db, ReportStatus status, int daysAgo, ReportCategory? category = null)
     {
         var report = db.Reports.Single();
+        if (category != null) report.Category = category.Value.ToString();
         report.Status = status.ToString();
         report.ReviewedAt = DateTimeOffset.UtcNow.AddDays(-daysAgo);
         report.ReviewedBy = Admin;
