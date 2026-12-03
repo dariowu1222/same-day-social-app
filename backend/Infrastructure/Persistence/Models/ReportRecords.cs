@@ -24,6 +24,18 @@ public sealed class ReportRecord
     /// 已經被通知了——所以這一欄要落地，不是只寫 log。
     /// </summary>
     public bool? OutcomeMailSent { get; set; }
+
+    /// <summary>被檢舉內容的發文時間（檢舉送出當下記下）。內容之後被清掉也查得到</summary>
+    public DateTimeOffset? TargetCreatedAt { get; set; }
+
+    /// <summary>
+    /// 審核時勾了「違法性內容下架」的時間。有值就從這天起保存至少 180 天
+    /// （性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條），不看檢舉人選的分類
+    /// </summary>
+    public DateTimeOffset? IllegalTakedownAt { get; set; }
+
+    /// <summary>保存中（警方或檢調調資料）。開著就不清，不受天數限制，要人工關掉</summary>
+    public bool LegalHold { get; set; }
 }
 
 /// <summary>

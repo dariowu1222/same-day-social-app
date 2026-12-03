@@ -70,7 +70,10 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
             },
             r.OutcomeMailSent,
             notes.GetValueOrDefault(r.TargetId),
-            ReportService.IsSystem(r.ReporterId))).ToList();
+            ReportService.IsSystem(r.ReporterId),
+            r.TargetCreatedAt,
+            r.IllegalTakedownAt,
+            r.LegalHold)).ToList();
 
         reports.LogAudit(CallerId, "VIEW_QUEUE", null, $"status={status}, 筆數={dto.Count}");
         return ApiResponse<List<ModerationReportDto>>.Ok(dto);
@@ -83,7 +86,20 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
         if (Denied()) return NotFound();
 
         var updated = await reports.ReviewAsync(
-            reportId, CallerId, request.Status, request.Resolution, request.HideTarget, cancellationToken);
+            reportId, CallerId, request.Status, request.Resolution, request.HideTarget, cancellationToken,
+            request.IllegalTakedown);
+        return updated == null
+            ? NotFound(ApiResponse<bool>.Fail("REPORT_NOT_FOUND", "找不到這筆檢舉"))
+            : ApiResponse<bool>.Ok(true);
+    }
+
+    /// <summary>保存中開關：警方或檢調調資料時打開，開著就不清，要人工關掉</summary>
+    [HttpPost("reports/{reportId}/legal-hold")]
+    public ActionResult<ApiResponse<bool>> LegalHold(string reportId, [FromBody] LegalHoldRequest request)
+    {
+        if (Denied()) return NotFound();
+
+        var updated = reports.SetLegalHold(reportId, CallerId, request.On, request.Note);
         return updated == null
             ? NotFound(ApiResponse<bool>.Fail("REPORT_NOT_FOUND", "找不到這筆檢舉"))
             : ApiResponse<bool>.Ok(true);
@@ -125,9 +141,19 @@ public sealed record ModerationReportDto(
     /// </summary>
     string? TargetNote = null,
     /// <summary>系統標記（審核規則命中、照常發出的內容），不是使用者檢舉。後台顯示「系統標記」</summary>
-    bool SystemFlag = false);
+    bool SystemFlag = false,
+    /// <summary>被檢舉內容的發文時間（檢舉當下記下）；舊資料是 null</summary>
+    DateTimeOffset? TargetCreatedAt = null,
+    /// <summary>勾了違法性內容下架的時間；從這天起保存至少 180 天</summary>
+    DateTimeOffset? IllegalTakedownAt = null,
+    /// <summary>保存中（警方或檢調調資料），開著就不清</summary>
+    bool LegalHold = false);
 
 public sealed record ReviewReportRequest(
     ReportStatus Status,
     string? Resolution = null,
-    bool? HideTarget = null);
+    bool? HideTarget = null,
+    /// <summary>違法性內容下架（保存 180 天）。只在成立時有效；true 記下今天、false 拿掉、null 不動</summary>
+    bool? IllegalTakedown = null);
+
+public sealed record LegalHoldRequest(bool On, string? Note = null);

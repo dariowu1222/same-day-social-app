@@ -84,6 +84,7 @@ public sealed class ReportService
                 Status = ReportStatus.PENDING,
                 Severity = SeverityFor(category),
                 ContextSnapshot = Truncate(target.Value.Snapshot, 2000),
+                TargetCreatedAt = target.Value.CreatedAt,
             }.ToRecord();
             db.Reports.Add(record);
             try
@@ -150,6 +151,8 @@ public sealed class ReportService
             Severity = SeverityFor(category),
             // 內容之後可能被刪改，當下就留存快照，審核時才有東西可看
             ContextSnapshot = Truncate(target.Value.Snapshot, 2000),
+            // 發文時間跟著留：違法內容下架要保存的不只是內容，還有「誰、什麼時候發的」
+            TargetCreatedAt = target.Value.CreatedAt,
         };
 
         var record = report.ToRecord();
@@ -240,7 +243,7 @@ public sealed class ReportService
             null);
     }
 
-    private readonly record struct TargetInfo(string OwnerId, string Snapshot);
+    private readonly record struct TargetInfo(string OwnerId, string Snapshot, DateTimeOffset? CreatedAt = null);
 
     /// <summary>取出被檢舉標的的作者與內容快照。找不到回 null。</summary>
     private TargetInfo? ResolveTarget(ReportTargetType targetType, string targetId)
@@ -251,15 +254,15 @@ public sealed class ReportService
         {
             case ReportTargetType.RANT_POST:
                 var post = db.RantPosts.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
-                return post == null ? null : new TargetInfo(post.UserId, post.Content);
+                return post == null ? null : new TargetInfo(post.UserId, post.Content, post.CreatedAt);
 
             case ReportTargetType.RANT_REPLY:
                 var reply = db.RantReplies.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
-                return reply == null ? null : new TargetInfo(reply.UserId, reply.Content);
+                return reply == null ? null : new TargetInfo(reply.UserId, reply.Content, reply.CreatedAt);
 
             case ReportTargetType.CHAT_MESSAGE:
                 var message = db.ChatMessages.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
-                return message == null ? null : new TargetInfo(message.SenderId, message.Content);
+                return message == null ? null : new TargetInfo(message.SenderId, message.Content, message.CreatedAt);
 
             case ReportTargetType.USER:
                 var user = db.Users.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
@@ -409,7 +412,8 @@ public sealed class ReportService
         ReportStatus status,
         string? resolution,
         bool? hideTarget,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool? illegalTakedown = null)
     {
         if (db == null) return null;
 
@@ -472,6 +476,19 @@ public sealed class ReportService
             ? ReportStatus.RESTORED
             : status;
         record.Status = finalStatus.ToString();
+
+        // 違法性內容下架：審核的人勾了才算，不看檢舉人選的分類（檢舉人常常選錯）。
+        // 只有成立才有意義；改判駁回或退回就拿掉。重複按成立不重設日期——
+        // 保存期從第一次下架那天起算，不能因為再按一次就往後延或提早
+        if (finalStatus == ReportStatus.RESOLVED)
+        {
+            if (illegalTakedown == true) record.IllegalTakedownAt ??= DateTimeOffset.UtcNow;
+            else if (illegalTakedown == false) record.IllegalTakedownAt = null;
+        }
+        else
+        {
+            record.IllegalTakedownAt = null;
+        }
         db.SaveChanges();
 
         // 檢舉成立才通知檢舉人。這是整條流程對他唯一的回音——沒有它，
@@ -507,13 +524,17 @@ public sealed class ReportService
             db.SaveChanges();
         }
 
-        LogAudit(actorId, $"REVIEW_{finalStatus}", reportId,
+        var auditNote = string.Join("；", new[]
+        {
             hideTarget switch
             {
                 true => "並隱藏內容",
                 false => "並解除隱藏",
                 _ => null,
-            });
+            },
+            record.IllegalTakedownAt != null ? "違法性內容下架（保存 180 天）" : null,
+        }.Where(x => x != null));
+        LogAudit(actorId, $"REVIEW_{finalStatus}", reportId, auditNote.Length == 0 ? null : auditNote);
 
         return record.ToDomain();
     }
@@ -556,8 +577,41 @@ public sealed class ReportService
     /// <summary>違法內容下架後的保存天數（性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條）。</summary>
     public const int IllegalTakedownRetentionDays = 180;
 
-    /// <summary>成立後要保存 180 天的檢舉分類。</summary>
-    public static readonly ReportCategory[] IllegalTakedownCategories = [ReportCategory.SEXUAL];
+    /// <summary>
+    /// 保存中開關（警方或檢調調資料時用）。開著的檢舉內容不清、指到的樹洞貼文與回應
+    /// 作者刪了也不清，不受天數限制，要人工關掉。每次切換都寫審核軌跡
+    /// </summary>
+    public Report? SetLegalHold(string reportId, string actorId, bool on, string? note)
+    {
+        if (db == null) return null;
+        var record = db.Reports.FirstOrDefault(x => x.Id == reportId);
+        if (record == null) return null;
+
+        if (record.LegalHold != on)
+        {
+            record.LegalHold = on;
+            db.SaveChanges();
+        }
+        LogAudit(actorId, on ? "LEGAL_HOLD_ON" : "LEGAL_HOLD_OFF", reportId,
+            string.IsNullOrWhiteSpace(note) ? null : Truncate(note.Trim(), 500));
+        return record.ToDomain();
+    }
+
+    /// <summary>
+    /// 現在要保存的樹洞貼文與回應 id：保存中、或違法性內容下架未滿 180 天的檢舉所指的標的。
+    /// RantService 清作者自刪的內容時要跳過這些
+    /// </summary>
+    public static HashSet<string> PreservedRantTargetIds(AppDbContext db)
+    {
+        var since = DateTimeOffset.UtcNow.AddDays(-IllegalTakedownRetentionDays);
+        var post = ReportTargetType.RANT_POST.ToString();
+        var reply = ReportTargetType.RANT_REPLY.ToString();
+        return db.Reports.AsNoTracking()
+            .Where(x => (x.TargetType == post || x.TargetType == reply)
+                        && (x.LegalHold || (x.IllegalTakedownAt != null && x.IllegalTakedownAt >= since)))
+            .Select(x => x.TargetId)
+            .ToHashSet();
+    }
 
     /// <summary>
     /// 把處理完超過保留期的檢舉「清空內容」——不是刪列。
@@ -582,8 +636,11 @@ public sealed class ReportService
     /// 以處理時間（reviewed_at）起算，不是建立時間：使用者要的是「處理完保留 30 天」。
     /// 成立、駁回、退回都算處理完；駁回不清的話，系統標記上線後誤報會一直累積。
     ///
-    /// 例外：性相關檢舉被認定成立（已下架）的，保留 <see cref="IllegalTakedownRetentionDays"/> 天。
-    /// 性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條要求平台下架後保存相關資料 180 天供偵查。
+    /// 例外（法律顧問 2026-12-03 確認）：
+    ///  - 審核時勾了「違法性內容下架」的，從下架那天起保存 <see cref="IllegalTakedownRetentionDays"/> 天。
+    ///    性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條要求平台下架後保存相關資料 180 天供偵查。
+    ///    看的是審核的人勾選，不是檢舉人選的分類。
+    ///  - 保存中（LegalHold）開著的一律不清，不受天數限制。
     /// 可以重複打：已經清空的列不會再被掃到。
     /// </summary>
     public PurgeOutcome PurgeOldOutcomes(int retentionDays = 30)
@@ -596,13 +653,13 @@ public sealed class ReportService
         var resolved = ReportStatus.RESOLVED.ToString();
         var restored = ReportStatus.RESTORED.ToString();
         var dismissed = ReportStatus.DISMISSED.ToString();
-        var legalHold = IllegalTakedownCategories.Select(c => c.ToString()).ToList();
 
         var stale = db.Reports
             .Where(x => (x.Status == resolved || x.Status == restored || x.Status == dismissed)
                         && x.ReviewedAt != null
                         && x.ReviewedAt < cutoff
-                        && !(x.Status == resolved && legalHold.Contains(x.Category) && x.ReviewedAt >= legalCutoff)
+                        && !x.LegalHold
+                        && !(x.IllegalTakedownAt != null && x.IllegalTakedownAt >= legalCutoff)
                         && (x.Detail != null || x.ContextSnapshot != null))
             .ToList();
 

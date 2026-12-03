@@ -393,22 +393,74 @@ public sealed class ModerationRestoreTests
     }
 
     /// <summary>
-    /// 性相關檢舉成立（已下架）要保存 180 天供偵查（性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條）。
-    /// 駁回或退回的不算違法，照 30 天清。
+    /// 勾了「違法性內容下架」的，從下架那天起保存 180 天供偵查
+    /// （性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條）。看勾選、不看分類：
+    /// 檢舉人選「其他」的也一樣保存；選了性相關但審核沒勾的照 30 天清。
     /// </summary>
     [Theory]
-    [InlineData(ReportStatus.RESOLVED, 31, 0)]
-    [InlineData(ReportStatus.RESOLVED, 179, 0)]
-    [InlineData(ReportStatus.RESOLVED, 181, 1)]
-    [InlineData(ReportStatus.DISMISSED, 31, 1)]
-    [InlineData(ReportStatus.RESTORED, 31, 1)]
-    public void SexualTakedownsAreKeptForOneHundredEightyDays(ReportStatus status, int daysAgo, int redacted)
+    [InlineData(ReportCategory.SEXUAL, 31, true, 0)]
+    [InlineData(ReportCategory.SEXUAL, 179, true, 0)]
+    [InlineData(ReportCategory.SEXUAL, 181, true, 1)]
+    [InlineData(ReportCategory.OTHER, 100, true, 0)]
+    [InlineData(ReportCategory.SEXUAL, 31, false, 1)]
+    public void IllegalTakedownsAreKeptForOneHundredEightyDays(ReportCategory category, int daysAgo, bool takedown, int redacted)
     {
-        var name = $"{nameof(SexualTakedownsAreKeptForOneHundredEightyDays)}{status}{daysAgo}";
+        var name = $"{nameof(IllegalTakedownsAreKeptForOneHundredEightyDays)}{category}{daysAgo}{takedown}";
         var (service, db) = Build(name, hidden: false, reportCount: 0);
-        MarkHandled(db, status, daysAgo, ReportCategory.SEXUAL);
+        MarkHandled(db, ReportStatus.RESOLVED, daysAgo, category);
+        if (takedown)
+        {
+            db.Reports.Single().IllegalTakedownAt = DateTimeOffset.UtcNow.AddDays(-daysAgo);
+            db.SaveChanges();
+        }
 
         Assert.Equal(redacted, service.PurgeOldOutcomes().Redacted);
+    }
+
+    /// <summary>180 天從下架那天算，不是從檢舉或第一次處理那天：晚了才判下架的要保存到下架後滿 180 天</summary>
+    [Fact]
+    public void TheHundredEightyDaysCountFromTheTakedown()
+    {
+        var (service, db) = Build(nameof(TheHundredEightyDaysCountFromTheTakedown), hidden: false, reportCount: 0);
+        MarkHandled(db, ReportStatus.RESOLVED, daysAgo: 300);
+        db.Reports.Single().IllegalTakedownAt = DateTimeOffset.UtcNow.AddDays(-10);
+        db.SaveChanges();
+
+        Assert.Equal(0, service.PurgeOldOutcomes().Redacted);
+    }
+
+    /// <summary>保存中開著就不清，不管過了幾天；關掉之後下一輪照常清</summary>
+    [Fact]
+    public void ALegalHoldIsNeverCleared()
+    {
+        var (service, db) = Build(nameof(ALegalHoldIsNeverCleared), hidden: false, reportCount: 0);
+        MarkHandled(db, ReportStatus.DISMISSED, daysAgo: 400);
+
+        service.SetLegalHold(ReportId, Admin, on: true, "地檢署來函調閱");
+        Assert.Equal(0, service.PurgeOldOutcomes().Redacted);
+        Assert.NotNull(db.Reports.Single().ContextSnapshot);
+
+        service.SetLegalHold(ReportId, Admin, on: false, null);
+        Assert.Equal(1, service.PurgeOldOutcomes().Redacted);
+        Assert.Equal(["LEGAL_HOLD_ON", "LEGAL_HOLD_OFF"],
+            db.ModerationAudits.OrderBy(x => x.CreatedAt).Select(x => x.Action).ToList());
+    }
+
+    /// <summary>審核時勾選才寫入下架日；重按成立不改日期；改判駁回就拿掉</summary>
+    [Fact]
+    public async Task TheTakedownBoxIsRecordedOnlyOnResolve()
+    {
+        var (service, db) = Build(nameof(TheTakedownBoxIsRecordedOnlyOnResolve), hidden: false, reportCount: 1);
+
+        await service.ReviewAsync(ReportId, Admin, ReportStatus.RESOLVED, null, hideTarget: true, illegalTakedown: true);
+        var first = db.Reports.Single().IllegalTakedownAt;
+        Assert.NotNull(first);
+
+        await service.ReviewAsync(ReportId, Admin, ReportStatus.RESOLVED, null, hideTarget: true, illegalTakedown: true);
+        Assert.Equal(first, db.Reports.Single().IllegalTakedownAt);
+
+        await service.ReviewAsync(ReportId, Admin, ReportStatus.DISMISSED, null, hideTarget: false, illegalTakedown: true);
+        Assert.Null(db.Reports.Single().IllegalTakedownAt);
     }
 
     /// <summary>還沒處理的永遠不清，不管它躺了多久。</summary>
