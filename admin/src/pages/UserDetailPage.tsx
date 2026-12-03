@@ -4,7 +4,7 @@ import {
   getUserDetail, sanctionUser, updateUser, reverify, requestReverifyCode, ApiError,
   type MembershipTier, type SanctionAction, type UserDetail,
 } from '../api'
-import { CATEGORY_LABEL, REPORT_STATUS_LABEL, SANCTION_LABEL, SeverityBadge, StatusBadge, TARGET_LABEL, formatDate } from '../ui'
+import { CATEGORY_LABEL, ChatSnapshot, REPORT_STATUS_LABEL, SANCTION_LABEL, SeverityBadge, StatusBadge, TARGET_LABEL, formatDate } from '../ui'
 
 export default function UserDetailPage() {
   const { userId = '' } = useParams()
@@ -263,9 +263,13 @@ export default function UserDetailPage() {
                 </div>
                 <div className="mono">{formatDate(r.createdAt)}</div>
                 {r.detail && <div className="report-entry-detail">檢舉人補充：{r.detail}</div>}
-                <div className="snapshot" style={{ maxHeight: 120, marginTop: 6 }}>
-                  {r.contextSnapshot || '（無內容）'}
-                </div>
+                {r.targetType === 'CHAT_MESSAGE' ? (
+                  <div style={{ marginTop: 6 }}><ChatSnapshot reportId={r.id} /></div>
+                ) : (
+                  <div className="snapshot" style={{ maxHeight: 120, marginTop: 6 }}>
+                    {r.contextSnapshot || '（無內容）'}
+                  </div>
+                )}
                 {r.resolution && (
                   <div className="report-entry-detail">處理結果：{r.resolution}（{formatDate(r.reviewedAt)}）</div>
                 )}

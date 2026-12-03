@@ -319,6 +319,10 @@ export const getReports = (status: ReportStatus | '', limit = 50, source: Report
   return request<ModerationReport[]>(`/api/moderation/reports?${q}`)
 }
 
+/** 逐筆查看檢舉內容（聊天檢舉清單不帶內容）。後端每次都會記下誰在什麼時候看了哪一筆 */
+export const getReportContent = (id: string) =>
+  request<string | null>(`/api/moderation/reports/${encodeURIComponent(id)}/content`)
+
 export const reviewReport = (id: string, body: {
   status: ReportStatus
   resolution?: string

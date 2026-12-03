@@ -146,7 +146,9 @@ public sealed class AdminUserService
             .ToList()
             .Select(r => new ReportEntry(
                 r.Id, r.TargetType, r.TargetId, r.Category, r.Severity,
-                r.Status, r.Detail, r.ContextSnapshot,
+                r.Status, r.Detail,
+                // 私人聊天的快照只能從檢舉逐筆查看（會記檢舉編號），這裡不帶
+                r.TargetType == ReportTargetType.CHAT_MESSAGE.ToString() ? null : r.ContextSnapshot,
                 r.CreatedAt, r.ReviewedAt, r.Resolution))
             .ToList();
 
