@@ -14,6 +14,7 @@ import ChatRoom from './ChatRoom'
 import ReportSheet from '../report/ReportSheet'
 import Avatar from '../../shared/ui/Avatar'
 import { ApiError } from '../../shared/api/httpClient'
+import { showCareIfSelfHarm } from '../../shared/ui/ContentGuard'
 import { useChatRealtime } from './ChatRealtimeContext'
 import { enablePush } from '../../shared/push/push'
 import { readChatCache, writeChatCache } from './chatCache'
@@ -315,8 +316,12 @@ export default function ChatPage() {
       const response = await sendMessage(roomId, content, quote)
       // 換成伺服器版本（拿到真 id / 時間）。SignalR 廣播若先到也無妨，upsert 依 id 收斂。
       replaceMessage(roomId, tempId, response.data)
+      // 自傷自述：訊息照常送出，只給送出的人看關心卡（對方看不到）。前端自己判斷，伺服器不看私訊
+      showCareIfSelfHarm(content, 'chat')
     } catch (error) {
       markMessageFailed(roomId, tempId)
+      // 聊天只擋自殺方法教學、販售等明確用語：把具體原因說出來，不然只看得到「傳送失敗」
+      if (error instanceof ApiError && error.code?.startsWith('CONTENT_BLOCKED')) setToast(error.message)
       // 後台剛認定檢舉成立、或排程剛把這間房標成閒置到期：伺服器那端已經唯讀了，
       // 但使用者畫面還停在舊狀態——他會看到「傳送失敗」然後一直重送。重抓一次
       // 房間，輸入列就會換成說明與「退出聊天室」。這是目前唯一讓凍結即時反映到

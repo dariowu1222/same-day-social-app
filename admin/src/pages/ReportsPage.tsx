@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getReports, reviewReport, type ModerationReport, type ReportStatus } from '../api'
+import { getReports, reviewReport, type ModerationReport, type ReportSource, type ReportStatus } from '../api'
 import { CATEGORY_LABEL, SeverityBadge, TARGET_LABEL, formatDate } from '../ui'
 
 export default function ReportsPage() {
   const [status, setStatus] = useState<ReportStatus | ''>('PENDING')
+  const [source, setSource] = useState<ReportSource>('')
   const [items, setItems] = useState<ModerationReport[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -12,13 +13,13 @@ export default function ReportsPage() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [resolution, setResolution] = useState('')
 
-  useEffect(() => { load() }, [status])
+  useEffect(() => { load() }, [status, source])
 
   async function load() {
     setLoading(true)
     setError('')
     try {
-      setItems(await getReports(status))
+      setItems(await getReports(status, 50, source))
     } catch (e) {
       setError(e instanceof Error ? e.message : '載入失敗')
     } finally {
@@ -54,6 +55,12 @@ export default function ReportsPage() {
           <option value="RESTORED">已退回</option>
           <option value="">全部</option>
         </select>
+        {/* 系統標記＝審核規則命中但照常發出的內容（提醒不擋，2026-12-02） */}
+        <select className="select" value={source} onChange={(e) => setSource(e.target.value as ReportSource)}>
+          <option value="">檢舉與系統標記</option>
+          <option value="user">只看使用者檢舉</option>
+          <option value="system">只看系統標記</option>
+        </select>
         <button className="btn" onClick={load} disabled={loading}>重新整理</button>
       </div>
 
@@ -70,6 +77,7 @@ export default function ReportsPage() {
               <SeverityBadge severity={r.severity} />
               <strong>{CATEGORY_LABEL[r.category] ?? r.category}</strong>
               <span className="badge badge-tier">{TARGET_LABEL[r.targetType] ?? r.targetType}</span>
+              {r.systemFlag && <span className="badge">系統標記・已照常發出</span>}
               <span className="mono">{formatDate(r.createdAt)}</span>
               {r.severity >= 100 && (
                 <span className="badge badge-sev-high">請優先關心當事人</span>
@@ -78,18 +86,18 @@ export default function ReportsPage() {
 
             {r.detail && (
               <div style={{ marginBottom: 8 }}>
-                <div className="stat-label">檢舉人補充</div>
+                <div className="stat-label">{r.systemFlag ? '系統標記原因' : '檢舉人補充'}</div>
                 <div>{r.detail}</div>
               </div>
             )}
 
             <div style={{ marginBottom: 8 }}>
-              <div className="stat-label">被檢舉內容（檢舉當下的快照）</div>
+              <div className="stat-label">{r.systemFlag ? '內容（發出當下的快照）' : '被檢舉內容（檢舉當下的快照）'}</div>
               <div className="snapshot">{r.contextSnapshot || '（無內容）'}</div>
             </div>
 
             <div className="field-row">
-              <span className="field-label">被檢舉人</span>
+              <span className="field-label">{r.systemFlag ? "發文者" : "被檢舉人"}</span>
               <span className="field-value">
                 <Link className="link-btn" to={`/users/${r.reportedUserId}`}>{r.reportedUserId}</Link>
                 　累計被檢舉 <strong>{r.reportsAgainstUser}</strong> 次

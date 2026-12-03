@@ -3,6 +3,7 @@ import { Routes, Route, useNavigate, useLocation } from 'react-router-dom'
 import { Capacitor } from '@capacitor/core'
 import BottomNav, { type PageKey } from '../shared/ui/BottomNav'
 import ThemeTransitionOverlay, { GlobalNightEffects } from '../shared/ui/ThemeTransitionOverlay'
+import ContentGuardHost from '../shared/ui/ContentGuard'
 import { useTheme } from '../shared/theme/ThemeContext'
 import { onboardingKey } from '../shared/lib/storageKeys'
 import { useAuth } from '../features/auth/AuthContext'
@@ -205,6 +206,7 @@ function App() {
       </main>
       {mode === 'night' && <GlobalNightEffects />}
       <ThemeTransitionOverlay />
+      <ContentGuardHost />
       {!onboardingDone && (
         <Suspense fallback={null}>
           <OnboardingOverlay user={user} onComplete={handleOnboardingComplete} />

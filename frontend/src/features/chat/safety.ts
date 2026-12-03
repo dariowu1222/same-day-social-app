@@ -1,6 +1,7 @@
 // 聊天安全：敏感詞偵測（只提示、不限制）與約見意圖偵測。
 // 辱罵詞庫來自共用單一來源 shared/lexicon/safety-lexicon.json（改詞請改該檔並重新生成）。
 import { ABUSE_ZH, ABUSE_EN } from './lexicon.generated'
+import { mentionsSelfHarm } from '../../shared/lib/contentCheck'
 
 export type RiskCategory = '聯絡方式' | '金錢' | '地址' | '個資'
 
@@ -38,6 +39,8 @@ function toHalfWidthLower(text: string): string {
 
 // 偵測人身攻擊字眼：中文去空白標點後子字串比對；英文縮寫用詞界比對。
 export function detectAbuse(text: string): boolean {
+  // 「好想去死」含「去死」，但那是自述不是罵人：不跳「換個說法」（2026-12-02）
+  if (mentionsSelfHarm(text)) return false
   const lower = toHalfWidthLower(text)
   const stripped = lower.replace(/[\s\p{P}]/gu, '')
   if (ABUSE_ZH.some((w) => stripped.includes(w))) return true

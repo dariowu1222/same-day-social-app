@@ -29,11 +29,14 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
     [HttpGet("reports")]
     public ActionResult<ApiResponse<List<ModerationReportDto>>> Queue(
         [FromQuery] ReportStatus? status = ReportStatus.PENDING,
-        [FromQuery] int limit = 50)
+        [FromQuery] int limit = 50,
+        [FromQuery] string? source = null)
     {
         if (Denied()) return NotFound();
 
-        var queue = reports.GetQueue(status, limit);
+        // source：system＝只看系統標記（審核規則提醒但已發出的內容）、user＝只看使用者檢舉、其他＝全部
+        bool? systemOnly = source switch { "system" => true, "user" => false, _ => null };
+        var queue = reports.GetQueue(status, limit, systemOnly);
 
         // 這批檢舉指向的貼文現在是不是隱藏中。審核的人要看得到目前狀態，
         // 才知道該按「隱藏」還是「退回」——以前這張清單完全沒有這個資訊。
@@ -66,7 +69,8 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
                 _ => null,
             },
             r.OutcomeMailSent,
-            notes.GetValueOrDefault(r.TargetId))).ToList();
+            notes.GetValueOrDefault(r.TargetId),
+            ReportService.IsSystem(r.ReporterId))).ToList();
 
         reports.LogAudit(CallerId, "VIEW_QUEUE", null, $"status={status}, 筆數={dto.Count}");
         return ApiResponse<List<ModerationReportDto>>.Ok(dto);
@@ -119,7 +123,9 @@ public sealed record ModerationReportDto(
     /// 被檢舉內容目前的特別狀態，一句給人看的話：作者已刪除、回應的人已收回（各自
     /// 保留到哪一天）、貼文作者已自己隱藏。沒有特別狀態是 null。
     /// </summary>
-    string? TargetNote = null);
+    string? TargetNote = null,
+    /// <summary>系統標記（審核規則命中、照常發出的內容），不是使用者檢舉。後台顯示「系統標記」</summary>
+    bool SystemFlag = false);
 
 public sealed record ReviewReportRequest(
     ReportStatus Status,

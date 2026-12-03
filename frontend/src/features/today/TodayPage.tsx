@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext'
 import { isAiFilterOn, setAiFilter } from '../../shared/lib/aiFilter'
 import { markTodayIntroSeen, shouldPlayTodayIntro } from '../../shared/lib/storageKeys'
 import { createTodayEntry } from './api'
+import { showCareIfSelfHarm } from '../../shared/ui/ContentGuard'
 import TodayEntryForm, { type SoulNote, type TodayQuickEntry } from './TodayEntryForm'
 
 type Props = {
@@ -166,6 +167,9 @@ export default function TodayPage({ onGoToMatches }: Props) {
       visibility: 'MATCH_ONLY',
       useAi: aiFilter,
     })
+    // 自傷自述：紀錄照常存好，只給本人看關心卡。前端自己判斷（今日只有本人看得到，伺服器不記）；
+    // 存失敗由滑卡頁那邊處理，這裡不重複
+    pending.then(() => showCareIfSelfHarm(content, 'today'), () => {})
     onGoToMatches(selectedMoodLabel, pending)
   }
 

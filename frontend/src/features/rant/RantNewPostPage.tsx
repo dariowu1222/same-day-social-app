@@ -2,6 +2,7 @@ import { useRef, useState, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { createRant } from './api'
+import { afterSend, preflight } from '../../shared/ui/ContentGuard'
 import HashtagInput from '../../shared/ui/HashtagInput'
 import PostMediaInput, { EMPTY_POST_MEDIA, type PostMediaState } from './PostMediaInput'
 import { DEFAULT_RANT_MODE, RANT_MODES } from './rantModes'
@@ -21,12 +22,20 @@ export default function RantNewPostPage() {
   const canSubmit = content.trim() !== '' && !submitting
 
   async function submitPost() {
-    setSubmitting(true)
+    if (!user) return
     setError('')
+    // 先檢查再進入「送出中」：提醒框開著的時候按鈕不該已經寫著送出中。
+    // 要擋的會跳說明框（回去修改）、提醒框按「修改一下」：兩種都回到編輯，不另外顯示錯誤
     try {
-      if (!user) return
-      await createRant({ content, mode, hashtags, ...postMedia })
+      if (!(await preflight(content, 'rantPost'))) return
+    } catch {
+      return
+    }
+    setSubmitting(true)
+    try {
+      const res = await createRant({ content, mode, hashtags, ...postMedia })
       navigate('/rant')
+      afterSend(res, 'rantPost')
     } catch (err) {
       setError(err instanceof Error ? err.message : '發文失敗')
       setSubmitting(false)

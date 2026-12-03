@@ -48,6 +48,59 @@ public sealed class ReportService
 
     public sealed record SubmitResult(Report? Report, bool AlreadyReported, string? Error);
 
+    /// <summary>
+    /// 系統標記的「檢舉人」。審核規則改成「提醒不擋」之後（2026-12-02），命中提醒詞或自傷詞的內容照常發出，
+    /// 但要寫一筆檢舉進後台佇列，讓人看得到。沿用 reports 表：有快照、依嚴重度排序、後台現成的頁面就接得住。
+    ///
+    /// 這不是一個真的使用者，所以下面這些地方都要排除它（否則會出事）：
+    ///   自動隱藏與恢復的權重門檻、結案通知檢舉人、結案寄信、後台「被檢舉幾次」。
+    /// </summary>
+    public const string SystemReporterId = "system:auto";
+
+    public static bool IsSystem(string? reporterId) => reporterId == SystemReporterId;
+
+    /// <summary>
+    /// 系統標記：寫一筆檢舉進佇列。不通知任何人、不觸發自動隱藏，同一則內容只記一次。
+    /// 這一步失敗不能讓發文失敗——吞掉、留 log。
+    /// </summary>
+    public void FlagBySystem(ReportTargetType targetType, string targetId, ReportCategory category, string reason)
+    {
+        if (db == null || string.IsNullOrWhiteSpace(targetId)) return;
+        try
+        {
+            if (FindExisting(SystemReporterId, targetType, targetId) != null) return;
+            var target = ResolveTarget(targetType, targetId);
+            if (target == null) return;
+
+            var record = new Report
+            {
+                Id = $"report_{Guid.NewGuid():N}",
+                TargetType = targetType,
+                TargetId = targetId,
+                ReporterId = SystemReporterId,
+                ReportedUserId = target.Value.OwnerId,
+                Category = category,
+                Detail = $"系統標記：{reason}",
+                Status = ReportStatus.PENDING,
+                Severity = SeverityFor(category),
+                ContextSnapshot = Truncate(target.Value.Snapshot, 2000),
+            }.ToRecord();
+            db.Reports.Add(record);
+            try
+            {
+                db.SaveChanges();
+            }
+            catch (DbUpdateException ex) when (IsDuplicateReport(ex))
+            {
+                db.Entry(record).State = EntityState.Detached;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "系統標記寫入失敗 {TargetType} {TargetId}", targetType, targetId);
+        }
+    }
+
     public SubmitResult Submit(
         string reporterId,
         ReportTargetType targetType,
@@ -158,6 +211,7 @@ public sealed class ReportService
             .Where(x => x.TargetType == targetType.ToString()
                         && x.TargetId == targetId
                         && x.Category != selfHarm
+                        && x.ReporterId != SystemReporterId
                         && x.Status != ReportStatus.DISMISSED.ToString())
             .Select(x => x.Severity)
             .ToList();
@@ -222,7 +276,8 @@ public sealed class ReportService
     /// 待審佇列。預設只看未處理的，依嚴重度、再依時間排序，
     /// 讓自我傷害這類最緊急的永遠排在最前面。
     /// </summary>
-    public List<Report> GetQueue(ReportStatus? status, int limit = 50)
+    /// <param name="systemOnly">true＝只看系統標記、false＝只看使用者檢舉、null＝全部</param>
+    public List<Report> GetQueue(ReportStatus? status, int limit = 50, bool? systemOnly = null)
     {
         if (db == null) return [];
         limit = Math.Clamp(limit, 1, 200);
@@ -232,6 +287,8 @@ public sealed class ReportService
         {
             query = query.Where(x => x.Status == status.Value.ToString());
         }
+        if (systemOnly == true) query = query.Where(x => x.ReporterId == SystemReporterId);
+        if (systemOnly == false) query = query.Where(x => x.ReporterId != SystemReporterId);
 
         return query
             .OrderByDescending(x => x.Severity)
@@ -339,7 +396,7 @@ public sealed class ReportService
         if (db == null || string.IsNullOrWhiteSpace(userId)) return 0;
         var dismissed = ReportStatus.DISMISSED.ToString();
         return db.Reports.AsNoTracking()
-            .Count(x => x.ReportedUserId == userId && x.Status != dismissed);
+            .Count(x => x.ReportedUserId == userId && x.Status != dismissed && x.ReporterId != SystemReporterId);
     }
 
     /// <summary>
@@ -428,7 +485,8 @@ public sealed class ReportService
             && !wasResolved
             && record.TargetType == ReportTargetType.USER.ToString()
             && record.Category != ReportCategory.SELF_HARM.ToString()
-            && !string.IsNullOrWhiteSpace(record.ReporterId))
+            && !string.IsNullOrWhiteSpace(record.ReporterId)
+            && !IsSystem(record.ReporterId))
         {
             notifications?.Add(
                 record.ReporterId,
@@ -584,6 +642,8 @@ public sealed class ReportService
     {
         if (db == null || emailSender == null) return null;
         if (record.Category == ReportCategory.SELF_HARM.ToString()) return null;
+        // 系統標記沒有檢舉人；寄給被標記的人一封「你被檢舉了」也不是事實
+        if (IsSystem(record.ReporterId)) return null;
 
         var recipients = new[] { record.ReporterId, record.ReportedUserId }
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -647,6 +707,7 @@ public sealed class ReportService
             .Where(x => x.TargetType == targetType
                         && x.TargetId == targetId
                         && x.Category != selfHarm
+                        && x.ReporterId != SystemReporterId
                         && x.Status != dismissed)
             .Sum(x => (int?)x.Severity) ?? 0;
 

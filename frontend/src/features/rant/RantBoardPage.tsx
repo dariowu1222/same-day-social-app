@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { deleteRant, deleteReply, getRant, getRants, hideReply, likeReply, replyRant, understandRant, unhideReply, unlikeRant, unlikeReply, RANT_PAGE_SIZE } from './api'
+import { afterSend, ContentCancelled, preflight } from '../../shared/ui/ContentGuard'
 import { withReplyHidden, type RantPost } from './types'
 import { EMPTY_MEDIA, type MediaState } from '../../shared/ui/MediaInput'
 import RantPostCard from './RantPostCard'
@@ -265,7 +266,12 @@ export default function RantBoardPage() {
             replyMedia={replyMedia[post.id] ?? EMPTY_MEDIA}
             onReplyMediaChange={(media) => setReplyMedia({ ...replyMedia, [post.id]: media })}
             onReply={async (parentReplyId) => {
-              await updatePost(() => replyRant(post.id, { content: replies[post.id] ?? '', ...(replyMedia[post.id] ?? EMPTY_MEDIA), parentReplyId }))
+              const content = replies[post.id] ?? ''
+              // 要擋的跳說明框、提醒框按「修改一下」：都 throw ContentCancelled，草稿留著
+              if (!(await preflight(content, 'rantReply'))) throw new ContentCancelled()
+              let sent: { warning?: string } | undefined
+              await updatePost(async () => { const res = await replyRant(post.id, { content, ...(replyMedia[post.id] ?? EMPTY_MEDIA), parentReplyId }); sent = res; return res })
+              afterSend(sent, 'rantReply')
               // 送出成功才清。以前送出後留言框會整個收掉，所以沒清也看不出來——
               // 但草稿其實還留著，下次打開同一則會看到上一句話還在框裡。
               // 現在留言框送出後不收，不清的話同一句話按兩下就送兩次。

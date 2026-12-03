@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { MessageCircle, ChevronLeft, HeartHandshake, ArrowUp, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { deleteRant, deleteReply, getRant, hideReply, likeReply, replyRant, understandRant, unhideReply, unlikeRant, unlikeReply } from './api'
+import { afterSend, ContentCancelled, preflight } from '../../shared/ui/ContentGuard'
 import ReportSheet from '../report/ReportSheet'
 import type { RantPost } from './types'
 import { postImages, withReplyHidden } from './types'
@@ -98,17 +99,24 @@ export default function RantDetailPage() {
   async function handleReply() {
     if (!rantId || submitting || !user) return
     setSubmitting(true)
+    setActionError('')
     try {
-      await replyRant(rantId, {
+      // 要擋的跳說明框；提醒框按「修改一下」就回到編輯，草稿留著
+      if (!(await preflight(replyText, 'rantReply'))) return
+      const res = await replyRant(rantId, {
         content: replyText,
         ...replyMedia,
         parentReplyId: replyTarget?.id ?? null,
       })
+      afterSend(res, 'rantReply')
       setReplyText('')
       setReplyMedia(EMPTY_MEDIA)
       setReplyTarget(null)
       setComposeFocused(false)
       await loadPost()
+    } catch (e) {
+      if (e instanceof ContentCancelled) return
+      setActionError(e instanceof Error ? e.message : '送出失敗，請稍後再試')
     } finally {
       setSubmitting(false)
     }

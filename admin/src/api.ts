@@ -289,6 +289,8 @@ export type ModerationReport = {
   reviewedBy?: string | null
   reviewedAt?: string | null
   resolution?: string | null
+  /** 系統標記：審核規則命中、照常發出的內容，不是使用者檢舉（2026-12-02） */
+  systemFlag?: boolean
   /** 這則內容現在是不是被後台隱藏中。樹洞貼文與樹洞回應有值，其他型別是 null。 */
   targetHidden?: boolean | null
   /**
@@ -300,9 +302,13 @@ export type ModerationReport = {
   outcomeMailSent?: boolean | null
 }
 
-export const getReports = (status: ReportStatus | '', limit = 50) => {
+/** source：system＝只看系統標記、user＝只看使用者檢舉、空字串＝全部 */
+export type ReportSource = '' | 'system' | 'user'
+
+export const getReports = (status: ReportStatus | '', limit = 50, source: ReportSource = '') => {
   const q = new URLSearchParams()
   if (status) q.set('status', status)
+  if (source) q.set('source', source)
   q.set('limit', String(limit))
   return request<ModerationReport[]>(`/api/moderation/reports?${q}`)
 }

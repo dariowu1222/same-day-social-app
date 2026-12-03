@@ -95,6 +95,16 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
                 "INVALID_MEDIA_URL", "圖片或語音必須是從這個 App 上傳的"));
         }
 
+        // 審核（2026-12-02）：聊天只擋自殺方法教學、相約等明確用語（自殺防治法 16、17 條），
+        // 其他維持前端提醒。自傷的關心卡由前端自己判斷，伺服器不看、不記（私人通訊，見 ModerationService）。
+        // 圖片、語音訊息的內容是一串自家網址，不必看。
+        var moderation = HttpContext?.RequestServices?.GetService(typeof(ModerationService)) as ModerationService ?? new ModerationService();
+        var check = MediaUrlPolicy.RendersAsMedia(content) ? null : moderation.Check(content, ModerationScope.Chat);
+        if (check is { IsBlocked: true })
+        {
+            return BadRequest(ApiResponse<ChatMessage>.Fail(check.Code!, check.Message!));
+        }
+
         // 檢舉經後台審核成立之後這間房就唯讀了。前端已經把輸入列換成說明，
         // 但那只是畫面——舊的分頁、送到一半的請求都還是會打進來。
         if (gate.IsFrozen)
