@@ -15,6 +15,7 @@ public sealed class RantService
     private readonly AppDbContext? db;
     private readonly NotificationService? notifications;
     private readonly SameDaySocialApp.Infrastructure.Media.IMediaStorage? media;
+    private readonly IServiceProvider services;
 
     public RantService(JsonStorageService storage, TodayAnalyzerService analyzer, ModerationService moderation, IServiceProvider services)
     {
@@ -24,6 +25,20 @@ public sealed class RantService
         db = services.GetService<AppDbContext>();
         notifications = services.GetService<NotificationService>();
         media = services.GetService<SameDaySocialApp.Infrastructure.Media.IMediaStorage>();
+        this.services = services;
+    }
+
+    /// <summary>
+    /// 審核命中「提醒＋照常發出」或自傷自述時，寫一筆系統標記進後台佇列（見 ReportService.FlagBySystem）。
+    /// 沒有資料庫（檔案模式）就沒有佇列，略過。
+    /// </summary>
+    /// <summary>回應用：控制器先檢查，要擋的直接退回（見 ModerationService）</summary>
+    public ModerationResult CheckReply(string content) => moderation.Check(content, ModerationScope.RantReply);
+
+    private void FlagForReview(ModerationResult check, ReportTargetType targetType, string targetId)
+    {
+        if (db == null || check.QueueCategory is not { } category) return;
+        new ReportService(services).FlagBySystem(targetType, targetId, category, check.Reason ?? category.ToString());
     }
 
     // 單張上限（與前端 PostMediaInput 的 9 張一致）
@@ -34,7 +49,7 @@ public sealed class RantService
 
     public (RantPost? Post, ModerationResult Moderation) Create(string userId, string content, RantMode mode, List<string>? hashTags = null, List<string>? imageUrls = null, string? audioUrl = null, List<string>? thumbUrls = null)
     {
-        var check = moderation.Check(content);
+        var check = moderation.Check(content, ModerationScope.RantPost);
         if (check.IsBlocked)
         {
             return (null, check);
@@ -71,6 +86,7 @@ public sealed class RantService
         {
             db.RantPosts.Add(post.ToRecord());
             db.SaveChanges();
+            FlagForReview(check, ReportTargetType.RANT_POST, post.Id);
             return (post, check);
         }
 
@@ -293,7 +309,8 @@ public sealed class RantService
             post => post.LikeCount = Math.Max(0, post.LikeCount - 1)));
     }
 
-    public RantPost? Reply(string rantId, string userId, string content, string? imageUrl = null, string? audioUrl = null, string? parentReplyId = null, string? thumbUrl = null)
+    /// <param name="check">控制器先跑過的審核結果（要擋的在控制器就退回了）；有標記就在寫入後進佇列</param>
+    public RantPost? Reply(string rantId, string userId, string content, string? imageUrl = null, string? audioUrl = null, string? parentReplyId = null, string? thumbUrl = null, ModerationResult? check = null)
     {
         var access = AccessOf(rantId);
         if (access is not { IsLive: true }) return null;
@@ -309,9 +326,10 @@ public sealed class RantService
                 return null;
             }
 
+            var replyId = $"reply_{Guid.NewGuid():N}";
             db.RantReplies.Add(new RantReplyRecord
             {
-                Id = $"reply_{Guid.NewGuid():N}",
+                Id = replyId,
                 RantPostId = rantId,
                 ParentReplyId = parentReplyId,
                 UserId = userId,
@@ -322,6 +340,7 @@ public sealed class RantService
                 AudioUrl = audioUrl
             });
             db.SaveChanges();
+            if (check != null) FlagForReview(check, ReportTargetType.RANT_REPLY, replyId);
             NotifyReply(access.AuthorId, userId, rantId, content);
             return BuildPost(rantId, userId);
         }

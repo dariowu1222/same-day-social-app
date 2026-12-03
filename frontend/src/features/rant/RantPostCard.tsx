@@ -5,6 +5,7 @@ import ReportSheet from '../report/ReportSheet'
 import type { RantPost } from './types'
 import { flattenReplies, postImages } from './types'
 import MediaInput, { type MediaState } from '../../shared/ui/MediaInput'
+import { ContentCancelled } from '../../shared/ui/ContentGuard'
 import PostImageGallery from './PostImageGallery'
 import ReplyItem from './ReplyItem'
 import ReplySortMenu from './ReplySortMenu'
@@ -202,6 +203,7 @@ export default function RantPostCard({
       // 鍵盤收下去，讓出畫面給剛送出的那一則。回應區維持開著。
       inputRef.current?.blur()
     } catch (e) {
+      if (e instanceof ContentCancelled) return
       setSendError(e instanceof Error ? e.message : '送出失敗，請稍後再試')
     } finally {
       setSending(false)

@@ -121,10 +121,17 @@ public sealed class RantsController(RantService rantService, MediaUrlPolicy medi
             return BadRequest(ApiResponse<RantPost>.Fail("INVALID_MEDIA_URL", "圖片或語音必須是從這個 App 上傳的"));
         }
 
-        var post = rantService.Reply(rantId, userId, content, request.ImageUrl, request.AudioUrl, request.ParentReplyId, request.ThumbUrl);
+        // 回應以前完全沒有審核；現在跟貼文同一套（2026-12-02）
+        var check = rantService.CheckReply(content);
+        if (check.IsBlocked)
+        {
+            return BadRequest(ApiResponse<RantPost>.Fail(check.Code!, check.Message!));
+        }
+
+        var post = rantService.Reply(rantId, userId, content, request.ImageUrl, request.AudioUrl, request.ParentReplyId, request.ThumbUrl, check);
         return post == null
             ? NotFound(ApiResponse<RantPost>.Fail("RANT_NOT_FOUND", "找不到這篇樹洞文章"))
-            : ApiResponse<RantPost>.Ok(Mine(post));
+            : ApiResponse<RantPost>.Ok(Mine(post), check.Warning);
     }
 
     [Authorize]

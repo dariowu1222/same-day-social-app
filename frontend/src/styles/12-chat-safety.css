@@ -100,3 +100,27 @@
   font-size: 14px;
   cursor: pointer;
 }
+
+/* 只給本人看的關心卡（2026-12-02 審核規則改「提醒不擋」，shared/ui/ContentGuard.tsx） */
+.care-lines { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.care-lines a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--theme-soft, #f4efe6);
+  color: var(--theme-text, #4a3f35);
+  font-size: 14px;
+  text-decoration: none;
+}
+.care-lines a strong { font-size: 16px; color: var(--theme-title, #4a7c59); letter-spacing: 0.04em; }
+.care-note { margin: 0 0 14px; font-size: 12px; color: var(--theme-muted, #8a7f72); }
+[data-theme="dark"] .care-lines a { background: rgba(22, 40, 32, 0.8); color: #d4ede8; }
+[data-theme="dark"] .care-lines a strong { color: #8fe0a8; }
+/* 夜間的卡片底色是半透明的（--theme-card-bg 0.7），疊在內容上字會跟後面的貼文混在一起。
+   對話框改實心（跟 .pref-sheet 夜間同色），遮罩也加深 */
+[data-theme="dark"] .cr-safety-mask { background: rgba(0, 0, 0, 0.6); }
+[data-theme="dark"] .cr-safety-modal { background: #16281e; border-color: #2a4035; }
+/* 提醒框：每一類一段說明，第二行告訴人「還是可以發」（ContentGuard） */
+.guard-ok { margin: -4px 0 12px; font-size: 13px; color: var(--theme-muted, #8a7f72); }
