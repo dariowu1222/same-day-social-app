@@ -30,6 +30,9 @@ public static class SafetyLexicon
     /// <summary>「你這個＋辱罵詞」比對前先拿掉的日常物品詞（垃圾桶…）</summary>
     public static readonly string[] DirectedAbuseExceptions = { "垃圾桶", "垃圾袋", "垃圾車", "垃圾分類" };
 
+    /// <summary>「你這個＋這幾個詞」只提醒、不進佇列（朋友間的口頭禪）</summary>
+    public static readonly string[] DirectedLightInsults = { "笨蛋", "笨豬", "北七", "白癡", "白痴", "二百五" };
+
     /// <summary>只提醒，不進佇列。</summary>
     public static readonly string[] RemindOnly = { "地址", "身分證", "車牌" };
 

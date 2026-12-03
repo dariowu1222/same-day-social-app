@@ -39,7 +39,7 @@ public sealed class ModerationRulesTests
     [InlineData("加密貨幣賠光了", ReportCategory.SCAM)]
     [InlineData("好怕被肉搜", ReportCategory.HARASSMENT)]
     [InlineData("你去死啦", ReportCategory.HARASSMENT)]
-    [InlineData("你這個白癡", ReportCategory.HARASSMENT)]
+    [InlineData("你這個智障", ReportCategory.HARASSMENT)]
     public void RemindWordsArePostedAndQueued(string content, ReportCategory category)
     {
         var r = Moderation.Check(content, ModerationScope.RantPost);
@@ -247,6 +247,25 @@ public sealed class ModerationRulesTests
     [InlineData("你這個垃圾", ReportCategory.HARASSMENT)]
     public void DirectedAbuseSkipsEverydayObjects(string content, ReportCategory? queue)
         => Assert.Equal(queue, Moderation.Check(content, ModerationScope.RantPost).QueueCategory);
+
+    /// <summary>「你這個＋笨蛋、北七…」是朋友間的口頭禪：照常發出、不進佇列；重的照舊進佇列（經理 2026-12-03）</summary>
+    [Theory]
+    [InlineData("你這個笨蛋", null)]
+    [InlineData("妳這個笨豬", null)]
+    [InlineData("你這北七喔", null)]
+    [InlineData("妳這白癡", null)]
+    [InlineData("你這個白痴", null)]
+    [InlineData("你這二百五", null)]
+    [InlineData("你這个笨蛋", null)]
+    [InlineData("你這個廢物", ReportCategory.HARASSMENT)]
+    [InlineData("你這個智障", ReportCategory.HARASSMENT)]
+    [InlineData("你這個笨蛋去死吧", ReportCategory.HARASSMENT)]
+    public void LightInsultsAreNotQueued(string content, ReportCategory? queue)
+    {
+        var r = Moderation.Check(content, ModerationScope.RantPost);
+        Assert.False(r.IsBlocked);
+        Assert.Equal(queue, r.QueueCategory);
+    }
 
     /// <summary>一般助眠商品、醫生開藥的自述不擋（法律顧問）</summary>
     [Theory]

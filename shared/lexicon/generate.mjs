@@ -29,6 +29,7 @@ export const REMIND_ONLY: string[] = ${tsArr(m.remindOnly)}
 export const ABUSE_RANT_ZH: string[] = ${tsArr(m.abuseRant.zh)}
 export const ABUSE_RANT_EN: string[] = ${tsArr(m.abuseRant.en)}
 export const DIRECTED_ABUSE_EXCEPTIONS: string[] = ${tsArr(m.directedAbuseExceptions)}
+export const DIRECTED_LIGHT_INSULTS: string[] = ${tsArr(m.directedLightInsults)}
 `
 writeFileSync(resolve(repo, 'frontend/src/features/chat/lexicon.generated.ts'), ts)
 
@@ -64,6 +65,9 @@ public static class SafetyLexicon
 
     /// <summary>「你這個＋辱罵詞」比對前先拿掉的日常物品詞（垃圾桶…）</summary>
     public static readonly string[] DirectedAbuseExceptions = { ${csArr(m.directedAbuseExceptions)} };
+
+    /// <summary>「你這個＋這幾個詞」只提醒、不進佇列（朋友間的口頭禪）</summary>
+    public static readonly string[] DirectedLightInsults = { ${csArr(m.directedLightInsults)} };
 
     /// <summary>只提醒，不進佇列。</summary>
     public static readonly string[] RemindOnly = { ${csArr(m.remindOnly)} };
