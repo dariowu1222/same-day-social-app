@@ -80,6 +80,7 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
     /// <summary>
     /// 看某一筆檢舉的內容快照（聊天是被檢舉訊息與前後各最多 5 則）。
     /// 每次呼叫都寫一筆 VIEW_REPORT_CONTENT：誰、什麼時候、哪一筆檢舉。
+    /// 紀錄寫不進去就不回內容（fail closed），否則「查看都有紀錄」就不成立。
     /// </summary>
     [HttpGet("reports/{reportId}/content")]
     public ActionResult<ApiResponse<string?>> Content(string reportId)
@@ -89,7 +90,11 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
         var report = reports.Find(reportId);
         if (report == null) return NotFound(ApiResponse<string?>.Fail("REPORT_NOT_FOUND", "找不到這筆檢舉"));
 
-        reports.LogAudit(CallerId, "VIEW_REPORT_CONTENT", report.Id, report.TargetType.ToString());
+        if (!reports.LogAudit(CallerId, "VIEW_REPORT_CONTENT", report.Id, report.TargetType.ToString()))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, ApiResponse<string?>.Fail(
+                "AUDIT_FAILED", "查看紀錄暫時寫不進去，為了保護隱私先不顯示內容，請稍後再試"));
+        }
         return ApiResponse<string?>.Ok(report.ContextSnapshot);
     }
 

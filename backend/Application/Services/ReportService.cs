@@ -822,10 +822,12 @@ public sealed class ReportService
     /// <summary>
     /// 寫入審核軌跡。後台能讀到私訊與貼文內容，
     /// 因此連「查看佇列」都要留痕，而不是只記處置。
+    /// 回傳是否真的寫進去：一般呼叫端可以忽略；但承諾「查看一定留紀錄」的地方
+    /// （例如看私人聊天內容）要檢查，寫不進去就不給內容。
     /// </summary>
-    public void LogAudit(string actorId, string action, string? reportId, string? note)
+    public bool LogAudit(string actorId, string action, string? reportId, string? note)
     {
-        if (db == null) return;
+        if (db == null) return false;
 
         try
         {
@@ -838,6 +840,7 @@ public sealed class ReportService
                 Note = note,
             });
             db.SaveChanges();
+            return true;
         }
         catch (Exception ex)
         {
@@ -851,6 +854,7 @@ public sealed class ReportService
             {
                 entry.State = EntityState.Detached;
             }
+            return false;
         }
     }
 

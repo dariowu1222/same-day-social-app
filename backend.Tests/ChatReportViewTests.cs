@@ -1,8 +1,11 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SameDaySocialApp.Application.Dto;
 using SameDaySocialApp.Application.Services;
 using SameDaySocialApp.Controllers;
 using SameDaySocialApp.Domain.Enums;
@@ -104,6 +107,44 @@ public sealed class ChatReportViewTests
         Assert.Empty(db.ModerationAudits);
     }
 
+    [Fact]
+    public void MemberDetailLeavesChatContentOut()
+    {
+        var (service, db) = Build(nameof(MemberDetailLeavesChatContentOut), messages: 3);
+        service.Submit(Reporter, ReportTargetType.CHAT_MESSAGE, "m0", ReportCategory.HARASSMENT, null);
+        db.Reports.Add(new ReportRecord
+        {
+            Id = "report_post", ReporterId = Reporter, ReportedUserId = Other,
+            TargetType = ReportTargetType.RANT_POST.ToString(), TargetId = "post_1",
+            Category = ReportCategory.HARASSMENT.ToString(), ContextSnapshot = "貼文內容",
+        });
+        db.SaveChanges();
+
+        var services = new ServiceCollection();
+        services.AddSingleton(db);
+        var detail = new AdminUserService(services.BuildServiceProvider()).GetDetail(Other)!;
+
+        var chat = Assert.Single(detail.Reports, r => r.TargetType == ReportTargetType.CHAT_MESSAGE.ToString());
+        Assert.Null(chat.ContextSnapshot);
+        // 其他類型照舊帶
+        Assert.Equal("貼文內容", Assert.Single(detail.Reports, r => r.Id == "report_post").ContextSnapshot);
+    }
+
+    [Fact]
+    public void ContentIsWithheldWhenTheViewCannotBeLogged()
+    {
+        var (service, db) = Build(nameof(ContentIsWithheldWhenTheViewCannotBeLogged), messages: 3, failAudits: true);
+        var report = service.Submit(Reporter, ReportTargetType.CHAT_MESSAGE, "m0", ReportCategory.HARASSMENT, null).Report!;
+
+        var result = Controller(service).Content(report.Id);
+
+        var error = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, error.StatusCode);
+        var body = Assert.IsType<ApiResponse<string?>>(error.Value);
+        Assert.Null(body.Data);
+        Assert.Empty(db.ModerationAudits);
+    }
+
     private static ModerationController Controller(ReportService service, string caller = Admin)
     {
         var config = new ConfigurationBuilder()
@@ -121,9 +162,14 @@ public sealed class ChatReportViewTests
         };
     }
 
-    private static (ReportService Service, AppDbContext Db) Build(string databaseName, int messages)
+    private static (ReportService Service, AppDbContext Db) Build(string databaseName, int messages, bool failAudits = false)
     {
-        var db = TestWorld.Db(databaseName);
+        var db = failAudits
+            ? new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseInMemoryDatabase(databaseName)
+                .AddInterceptors(new FailAuditWrites())
+                .Options)
+            : TestWorld.Db(databaseName);
         db.Users.Add(TestWorld.User(Reporter));
         db.Users.Add(TestWorld.User(Other));
         db.Users.Add(TestWorld.User(Outsider));
@@ -148,5 +194,18 @@ public sealed class ChatReportViewTests
         var services = new ServiceCollection();
         services.AddSingleton(db);
         return (new ReportService(services.BuildServiceProvider()), db);
+    }
+
+    /// <summary>模擬審核軌跡寫不進去：只要這次存檔裡有新的軌跡就丟例外。</summary>
+    private sealed class FailAuditWrites : SaveChangesInterceptor
+    {
+        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<ModerationAuditRecord>().Any(e => e.State == EntityState.Added))
+            {
+                throw new DbUpdateException("模擬軌跡寫入失敗");
+            }
+            return result;
+        }
     }
 }
