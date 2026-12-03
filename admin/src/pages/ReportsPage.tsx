@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getReports, reviewReport, type ModerationReport, type ReportSource, type ReportStatus } from '../api'
+import { getReports, reviewReport, setLegalHold, type ModerationReport, type ReportSource, type ReportStatus } from '../api'
 import { CATEGORY_LABEL, ChatSnapshot, SeverityBadge, TARGET_LABEL, formatDate } from '../ui'
 
 export default function ReportsPage() {
@@ -11,6 +11,8 @@ export default function ReportsPage() {
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  // 違法性內容下架（保存 180 天）。打開處理面板時決定預設值：已經勾過的、或性相關的預設勾起
+  const [takedown, setTakedown] = useState(false)
   const [resolution, setResolution] = useState('')
 
   useEffect(() => { load() }, [status, source])
@@ -30,13 +32,43 @@ export default function ReportsPage() {
   async function review(id: string, next: ReportStatus, hideTarget: boolean | null) {
     setError('')
     try {
-      await reviewReport(id, { status: next, resolution: resolution.trim() || undefined, hideTarget })
+      await reviewReport(id, {
+        status: next,
+        resolution: resolution.trim() || undefined,
+        hideTarget,
+        illegalTakedown: next === 'RESOLVED' ? takedown : undefined,
+      })
       setNotice(next === 'DISMISSED' ? '已駁回此檢舉' : '已標記處理完成')
       setOpenId(null)
       setResolution('')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : '處置失敗')
+    }
+  }
+
+  function openPanel(r: ModerationReport) {
+    setOpenId(r.id)
+    setTakedown(r.illegalTakedownAt != null || r.category === 'SEXUAL')
+  }
+
+  async function toggleHold(r: ModerationReport) {
+    const on = !r.legalHold
+    let note: string | undefined
+    if (on) {
+      const input = window.prompt('設為保存中：這筆檢舉與指到的內容不會被清除，直到手動解除\n請填來函機關或案號（會記在審核軌跡）')
+      if (input === null) return
+      note = input.trim() || undefined
+    } else if (!window.confirm('解除保存中？之後會照一般期限清除')) {
+      return
+    }
+    setError('')
+    try {
+      await setLegalHold(r.id, { on, note })
+      setNotice(on ? '已設為保存中' : '已解除保存中')
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '設定失敗')
     }
   }
 
@@ -121,6 +153,29 @@ export default function ReportsPage() {
               </div>
             )}
 
+            {r.targetCreatedAt && (
+              <div className="field-row">
+                <span className="field-label">發文時間</span>
+                <span className="field-value mono">{formatDate(r.targetCreatedAt)}</span>
+              </div>
+            )}
+
+            {/* 保存：違法性內容下架從下架那天起保存 180 天；保存中（警方或檢調調資料）開著就不清 */}
+            <div className="field-row">
+              <span className="field-label">保存</span>
+              <span className="field-value">
+                {r.legalHold && <span className="badge badge-sev-high">保存中，不會清除</span>}
+                {r.illegalTakedownAt && (
+                  <span>　違法性內容下架，保存到 {formatDate(new Date(new Date(r.illegalTakedownAt).getTime() + 180 * 86400000).toISOString())}</span>
+                )}
+                {!r.legalHold && !r.illegalTakedownAt && <span className="page-sub">一般期限（處理完 30 天清內容）</span>}
+                {'　'}
+                <button className="btn btn-sm" onClick={() => toggleHold(r)}>
+                  {r.legalHold ? '解除保存中' : '設為保存中'}
+                </button>
+              </span>
+            </div>
+
             {r.status !== 'PENDING' && (
               <>
                 <div className="field-row">
@@ -151,6 +206,11 @@ export default function ReportsPage() {
                   value={resolution}
                   onChange={(e) => setResolution(e.target.value)}
                 />
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
+                  <input type="checkbox" checked={takedown} onChange={(e) => setTakedown(e.target.checked)} />
+                  違法性內容下架（保存 180 天）
+                </label>
+                <div className="page-sub">結案時才算數；駁回或退回會一併取消</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                   {/* 已經隱藏的內容要給得出一條回頭路。
                       原本三顆按鈕送的 hideTarget 只有 true 與 null——null 的意思是
@@ -180,7 +240,7 @@ export default function ReportsPage() {
                 </div>
               </div>
             ) : (
-              <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setOpenId(r.id)}>
+              <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => openPanel(r)}>
                 處理這筆
               </button>
             )}

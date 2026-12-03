@@ -565,6 +565,9 @@ public sealed class AuthService
     }
 
     // 軟刪除帳號：停用登入並清除個資／媒體（保留列；真正硬清除另排）
+    // 檢舉、貼文、回應、訊息都不動，所以保存中或違法性內容下架未滿 180 天的證據不會被刪到。
+    // 日後做寬限期後的真刪除時，要跳過 ReportService.PreservedRantTargetIds 與
+    // legal_hold／illegal_takedown_at 有效的檢舉所指的資料（法律顧問 2026-12-03）
     public bool DeleteAccount(string userId)
     {
         if (db != null)

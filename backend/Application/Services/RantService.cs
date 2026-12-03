@@ -1130,8 +1130,13 @@ public sealed class RantService
         var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, retentionDays));
         var mediaFailed = false;
 
+        // 違法內容下架未滿 180 天、或保存中（警方或檢調調資料）的貼文與回應不清：
+        // 作者自己刪掉不代表證據可以跟著消失。內容、媒體、發文者、發文時間都留著，
+        // 等保存期過了、或保存中關掉之後，下一輪排程再照常清
+        var preserved = ReportService.PreservedRantTargetIds(db);
+
         var staleReplies = db.RantReplies
-            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff)
+            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff && !preserved.Contains(x.Id))
             .ToList();
         if (staleReplies.Count > 0
             && !await DeleteMediaAsync(staleReplies.SelectMany(ReplyMedia), [], staleReplies.Select(x => x.Id).ToList(), ct))
@@ -1157,7 +1162,7 @@ public sealed class RantService
         }
 
         var stalePosts = db.RantPosts
-            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff)
+            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff && !preserved.Contains(x.Id))
             .ToList();
         // 刪除或清空，媒體都不再需要；清空過的殼已經沒有網址，不會重複刪
         if (stalePosts.Count > 0

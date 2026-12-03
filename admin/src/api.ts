@@ -300,6 +300,12 @@ export type ModerationReport = {
   targetNote?: string | null
   /** 處理結果有沒有寄信成功。null = 沒寄、true = 都寄出去了、false = 有失敗。 */
   outcomeMailSent?: boolean | null
+  /** 被檢舉內容的發文時間（檢舉當下記下）；舊資料沒有 */
+  targetCreatedAt?: string | null
+  /** 勾了違法性內容下架的時間；從這天起保存至少 180 天 */
+  illegalTakedownAt?: string | null
+  /** 保存中（警方或檢調調資料），開著就不清 */
+  legalHold?: boolean
 }
 
 /** source：system＝只看系統標記、user＝只看使用者檢舉、空字串＝全部 */
@@ -321,10 +327,19 @@ export const reviewReport = (id: string, body: {
   status: ReportStatus
   resolution?: string
   hideTarget?: boolean | null
+  /** 違法性內容下架（保存 180 天）。只在成立時有效 */
+  illegalTakedown?: boolean | null
 }) => request<boolean>(`/api/moderation/reports/${id}/review`, {
   method: 'POST',
   body: JSON.stringify(body),
 })
+
+/** 保存中開關：警方或檢調調資料時打開，開著就不清 */
+export const setLegalHold = (id: string, body: { on: boolean; note?: string }) =>
+  request<boolean>(`/api/moderation/reports/${id}/legal-hold`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 
 // ── AI 用量 ──────────────────────────────────────────
 

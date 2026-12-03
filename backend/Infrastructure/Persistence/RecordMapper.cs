@@ -406,7 +406,10 @@ public static class RecordMapper
             ReviewedAt = record.ReviewedAt,
             Resolution = record.Resolution,
             CreatedAt = record.CreatedAt,
-            OutcomeMailSent = record.OutcomeMailSent
+            OutcomeMailSent = record.OutcomeMailSent,
+            TargetCreatedAt = record.TargetCreatedAt,
+            IllegalTakedownAt = record.IllegalTakedownAt,
+            LegalHold = record.LegalHold
         };
     }
 
@@ -427,7 +430,10 @@ public static class RecordMapper
             ReviewedBy = report.ReviewedBy,
             ReviewedAt = report.ReviewedAt,
             Resolution = report.Resolution,
-            CreatedAt = report.CreatedAt
+            CreatedAt = report.CreatedAt,
+            TargetCreatedAt = report.TargetCreatedAt,
+            IllegalTakedownAt = report.IllegalTakedownAt,
+            LegalHold = report.LegalHold
         };
     }
 
