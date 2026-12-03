@@ -130,6 +130,17 @@ public sealed class ReportService
             return new SubmitResult(null, false, "REPORT_SELF");
         }
 
+        // 聊天訊息只能由房裡的人檢舉：不在房裡的人拿到訊息 id 也不能藉檢舉讓後台看到別人的私訊
+        string? chatContext = null;
+        if (targetType == ReportTargetType.CHAT_MESSAGE)
+        {
+            chatContext = ChatContextSnapshot(targetId, reporterId);
+            if (chatContext == null)
+            {
+                return new SubmitResult(null, false, "REPORT_TARGET_NOT_FOUND");
+            }
+        }
+
         // 同一人對同一標的只記一次
         var existing = FindExisting(reporterId, targetType, targetId);
         if (existing != null)
@@ -148,8 +159,9 @@ public sealed class ReportService
             Detail = string.IsNullOrWhiteSpace(detail) ? null : detail.Trim(),
             Status = ReportStatus.PENDING,
             Severity = SeverityFor(category),
-            // 內容之後可能被刪改，當下就留存快照，審核時才有東西可看
-            ContextSnapshot = Truncate(target.Value.Snapshot, 2000),
+            // 內容之後可能被刪改，當下就留存快照，審核時才有東西可看。
+            // 聊天另外留被檢舉那則前後各幾則（隱私權政策：只看被檢舉訊息及前後必要範圍）
+            ContextSnapshot = chatContext ?? Truncate(target.Value.Snapshot, 2000),
         };
 
         var record = report.ToRecord();
@@ -270,7 +282,68 @@ public sealed class ReportService
         }
     }
 
+    /// <summary>被檢舉聊天訊息前後各留幾則。隱私權政策承諾只看「前後必要範圍」，不要隨意加大</summary>
+    public const int ChatContextEach = 5;
+
+    private static readonly TimeZoneInfo Taipei = ResolveTaipei();
+
+    private static TimeZoneInfo ResolveTaipei()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Taipei"); }
+        catch (TimeZoneNotFoundException)
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById("Taipei Standard Time"); }
+            catch (TimeZoneNotFoundException) { return TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"); }
+        }
+    }
+
+    /// <summary>
+    /// 檢舉當下留存被檢舉訊息與前後各最多 <see cref="ChatContextEach"/> 則（之後送的不會補進來）。
+    /// 只寫「檢舉者／對方」，不寫暱稱或 id；收回的訊息不留內容。
+    /// 檢舉者不在這間房、或訊息不存在，回 null。
+    /// </summary>
+    private string? ChatContextSnapshot(string messageId, string reporterId)
+    {
+        if (db == null) return null;
+        var target = db.ChatMessages.AsNoTracking().FirstOrDefault(x => x.Id == messageId);
+        if (target == null) return null;
+        var isMember = db.ChatRoomUsers.AsNoTracking()
+            .Any(x => x.ChatRoomId == target.ChatRoomId && x.UserId == reporterId);
+        if (!isMember) return null;
+
+        var room = db.ChatMessages.AsNoTracking().Where(x => x.ChatRoomId == target.ChatRoomId && x.Id != messageId);
+        var before = room
+            .Where(x => x.CreatedAt <= target.CreatedAt)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(ChatContextEach).ToList();
+        var after = room
+            .Where(x => x.CreatedAt > target.CreatedAt)
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+            .Take(ChatContextEach).ToList();
+
+        string Line(ChatMessageRecord m, bool reported)
+        {
+            var who = m.SenderId == reporterId ? "檢舉者" : "對方";
+            var at = TimeZoneInfo.ConvertTime(m.CreatedAt, Taipei).ToString("MM/dd HH:mm");
+            var text = m.IsRecalled ? "（已收回）" : Truncate(m.Content.ReplaceLineEndings(" "), 150);
+            return $"{(reported ? "▶ " : "")}{at} {who}：{text}";
+        }
+
+        var lines = new List<string> { $"（檢舉當下留存：被檢舉訊息標 ▶，前後各最多 {ChatContextEach} 則）" };
+        lines.AddRange(before.AsEnumerable().Reverse().Select(m => Line(m, false)));
+        lines.Add(Line(target, true));
+        lines.AddRange(after.Select(m => Line(m, false)));
+        return string.Join('\n', lines);
+    }
+
     // ── 審核端 ─────────────────────────────────────────
+
+    /// <summary>單筆檢舉。找不到或沒有資料庫回 null</summary>
+    public Report? Find(string reportId)
+    {
+        if (db == null || string.IsNullOrWhiteSpace(reportId)) return null;
+        return db.Reports.AsNoTracking().FirstOrDefault(x => x.Id == reportId)?.ToDomain();
+    }
 
     /// <summary>
     /// 待審佇列。預設只看未處理的，依嚴重度、再依時間排序，
@@ -749,10 +822,12 @@ public sealed class ReportService
     /// <summary>
     /// 寫入審核軌跡。後台能讀到私訊與貼文內容，
     /// 因此連「查看佇列」都要留痕，而不是只記處置。
+    /// 回傳是否真的寫進去：一般呼叫端可以忽略；但承諾「查看一定留紀錄」的地方
+    /// （例如看私人聊天內容）要檢查，寫不進去就不給內容。
     /// </summary>
-    public void LogAudit(string actorId, string action, string? reportId, string? note)
+    public bool LogAudit(string actorId, string action, string? reportId, string? note)
     {
-        if (db == null) return;
+        if (db == null) return false;
 
         try
         {
@@ -765,6 +840,7 @@ public sealed class ReportService
                 Note = note,
             });
             db.SaveChanges();
+            return true;
         }
         catch (Exception ex)
         {
@@ -778,6 +854,7 @@ public sealed class ReportService
             {
                 entry.State = EntityState.Detached;
             }
+            return false;
         }
     }
 

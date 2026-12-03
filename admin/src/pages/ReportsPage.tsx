@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getReports, reviewReport, type ModerationReport, type ReportSource, type ReportStatus } from '../api'
-import { CATEGORY_LABEL, SeverityBadge, TARGET_LABEL, formatDate } from '../ui'
+import { CATEGORY_LABEL, ChatSnapshot, SeverityBadge, TARGET_LABEL, formatDate } from '../ui'
 
 export default function ReportsPage() {
   const [status, setStatus] = useState<ReportStatus | ''>('PENDING')
@@ -93,7 +93,9 @@ export default function ReportsPage() {
 
             <div style={{ marginBottom: 8 }}>
               <div className="stat-label">{r.systemFlag ? '內容（發出當下的快照）' : '被檢舉內容（檢舉當下的快照）'}</div>
-              <div className="snapshot">{r.contextSnapshot || '（無內容）'}</div>
+              {r.targetType === 'CHAT_MESSAGE'
+                ? <ChatSnapshot reportId={r.id} />
+                : <div className="snapshot">{r.contextSnapshot || '（無內容）'}</div>}
             </div>
 
             <div className="field-row">
@@ -188,3 +190,9 @@ export default function ReportsPage() {
     </>
   )
 }
+
+/**
+ * 私人聊天的檢舉內容：預設不顯示，按了才向後端要，每按一次後端都留查看紀錄（誰、何時、哪一筆）。
+ * 內容是檢舉當下留存的被檢舉訊息與前後各最多 5 則
+ */
+
