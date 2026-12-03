@@ -77,7 +77,7 @@ const norm = (words: string[]) => [...new Set(words.map(normalizeForMatch).filte
 const pairs = (words: string[]) => words.map((w) => [w, normalizeForMatch(w)] as const).filter(([, n]) => n)
 const SELF_HARM = norm([...SELF_HARM_ZH, ...SELF_HARM_EN])
 // 樹洞的辱罵提醒用企劃挑過的窄表（自嘲、驚嘆、講第三者的說法都拿掉）；
-// 「你這個／你這＋完整辱罵詞」是明確指著人罵，照樣提醒（後端也會進佇列）。聊天用 features/chat/safety.ts 的完整詞表
+// 「你這個／你這＋完整辱罵詞」是明確指著人罵，照樣提醒（後端也會進佇列，笨蛋、北七這類輕度詞除外）。聊天用 features/chat/safety.ts 的完整詞表
 const HARSH = pairs([
   ...REMIND_VIOLENCE, ...REMIND_HARASSMENT, ...ABUSE_RANT_ZH,
   ...ABUSE_ZH.flatMap((w) => [`你這個${w}`, `妳這個${w}`, `你這${w}`, `妳這${w}`]),

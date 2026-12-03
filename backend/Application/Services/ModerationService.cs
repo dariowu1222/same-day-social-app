@@ -79,8 +79,10 @@ public sealed class ModerationService(Microsoft.Extensions.Logging.ILogger<Moder
     // 進佇列的辱罵只有明確指向他人的（經理定案）：肉搜、你去死…，或「你這個／你這／妳這個」＋辱罵詞。
     // 其他辱罵詞只在前端提醒、不進佇列——否則「今天倒垃圾」會把佇列灌滿
     private static readonly string[] Harassment = Normalized(SafetyLexicon.RemindHarassment);
+    // 笨蛋、北七這類輕度詞是朋友間的口頭禪：「你這個笨蛋」只在前端提醒，不進佇列（經理 2026-12-03）
     private static readonly string[] DirectedAbuse = Normalized(
-        SafetyLexicon.AbuseZh.SelectMany(w => new[] { "你這個" + w, "妳這個" + w, "你這" + w, "妳這" + w }));
+        SafetyLexicon.AbuseZh.Except(SafetyLexicon.DirectedLightInsults)
+            .SelectMany(w => new[] { "你這個" + w, "妳這個" + w, "你這" + w, "妳這" + w }));
     private static readonly string[] DirectedAbuseExceptions = Normalized(SafetyLexicon.DirectedAbuseExceptions);
     private static readonly string[] Scam = Normalized(SafetyLexicon.RemindScam);
 
