@@ -782,7 +782,7 @@ function ChatCard({ summary, onOpen, highlight, menuOpen, onToggleMenu, onAction
             {summary.reported
               ? <span className="chat-card-tag">已處置</span>
               : summary.peerState
-                ? <span className="chat-card-tag">{summary.peerState === 'SUSPENDED' ? '對方停權中' : '帳號已停用'}</span>
+                ? <span className="chat-card-tag">{summary.peerState === 'SUSPENDED' ? '對方停權中' : summary.peerState === 'DELETED' ? '已離開' : '帳號已停用'}</span>
                 : summary.expired && <span className="chat-card-tag">已關閉</span>}
             {summary.preview}
           </span>

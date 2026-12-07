@@ -61,6 +61,7 @@ public sealed class MaintenanceController(
     ReportService reports,
     RantService rants,
     MediaOrphanService orphans,
+    AccountPurgeService accountPurge,
     IOptions<MaintenanceOptions> options,
     ILogger<MaintenanceController> logger) : ControllerBase
 {
@@ -214,6 +215,31 @@ public sealed class MaintenanceController(
 
         return ApiResponse<PurgeDeletedRantsResult>.Ok(
             new PurgeDeletedRantsResult(outcome.Replies, outcome.Posts, outcome.Redacted, outcome.Ran));
+    }
+
+    /// <summary>
+    /// 刪除帳號寬限期（30 天）到期的人，真的刪：個資、今日、樹洞、送出的訊息、上傳的檔案。
+    /// 排程每天台灣凌晨 3 點打（.github/workflows/purge-deleted-accounts.yml）。
+    /// 身上有保存中檢舉的人延後；檔案刪不掉的那一批留到下次。細節見 AccountPurgeService
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("purge-deleted-accounts")]
+    public async Task<ActionResult<ApiResponse<AccountPurgeOutcome>>> PurgeDeletedAccounts(
+        [FromHeader(Name = "X-Maintenance-Trigger")] string? secret, CancellationToken ct)
+    {
+        var expected = options.Value.TriggerSecret;
+        if (string.IsNullOrWhiteSpace(expected))
+        {
+            return NotFound(ApiResponse<AccountPurgeOutcome>.Fail("MAINTENANCE_DISABLED", "維護端點未啟用"));
+        }
+
+        if (!FixedTimeEquals(secret, expected))
+        {
+            logger.LogWarning("刪除帳號清除端點收到錯誤的密鑰");
+            return Unauthorized(ApiResponse<AccountPurgeOutcome>.Fail("UNAUTHORIZED", "密鑰不符"));
+        }
+
+        return ApiResponse<AccountPurgeOutcome>.Ok(await accountPurge.PurgeDueAsync(ct));
     }
 
     /// <summary>
