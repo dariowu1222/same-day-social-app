@@ -43,7 +43,7 @@ export default function AccountCenterPage() {
       <section className="panel">
         <p className="setting-section-title">危險操作</p>
         <p className="account-danger-note">
-          刪除帳號後會停用登入，並清除你的個人資料與照片。此動作目前無法自行復原
+          申請後帳號會先停用，30 天內登入可以復原；期滿後個人資料、今日、樹洞、送出的訊息和上傳的照片都會刪除
         </p>
         <button className="account-delete-btn" type="button" onClick={() => setConfirming(true)}>
           刪除帳號
@@ -55,7 +55,7 @@ export default function AccountCenterPage() {
         <div className="cr-confirm-mask" onClick={() => !busy && setConfirming(false)}>
           <div className="cr-confirm" role="alertdialog" onClick={e => e.stopPropagation()}>
             <div className="cr-confirm-title">確定要刪除帳號？</div>
-            <div className="cr-confirm-desc">登入會被停用、個人資料與照片會被清除。確定要繼續嗎？</div>
+            <div className="cr-confirm-desc">帳號會先停用，30 天內登入可以復原，期滿後資料會刪除</div>
             <div className="cr-confirm-actions">
               <button className="cr-confirm-cancel" type="button" disabled={busy} onClick={() => setConfirming(false)}>取消</button>
               <button className="cr-confirm-ok danger" type="button" disabled={busy} onClick={handleDelete}>

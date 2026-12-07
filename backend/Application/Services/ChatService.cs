@@ -534,6 +534,9 @@ public sealed class ChatService
             Truncate(content, 2000));
     }
 
+    internal const string LeftUserName = "已離開的使用者";
+    private const string DeletedStatus = nameof(AccountStatus.DELETED);
+
     /// <summary>被引用的那一則，限定在這間房裡。發話者的帳號不在了就沒有名字（顯示時退回「同頻使用者」）。</summary>
     internal static IQueryable<QuoteRow> QuoteQuery(AppDbContext context, string chatRoomId, string messageId)
         => from message in context.ChatMessages.AsNoTracking()
@@ -545,7 +548,10 @@ public sealed class ChatService
                Id = message.Id,
                Content = message.Content,
                IsRecalled = message.IsRecalled,
-               Nickname = sender != null ? sender.Nickname : null,
+               // 刪除帳號（含寬限期）的人在對話裡一律叫「已離開的使用者」：寬限期內暱稱還沒清，但不該再露出來
+               Nickname = sender == null ? null
+                   : sender.Status == DeletedStatus ? LeftUserName
+                   : sender.Nickname,
            };
 
     internal sealed class QuoteRow
@@ -786,8 +792,9 @@ public sealed class ChatService
             .ToDictionary(
                 u => u.Id,
                 u => (
-                    Nickname: u.Nickname,
-                    Photo: u.PhotoDataUrls.FirstOrDefault(),
+                    // 刪除帳號的人（寬限期內資料還在）不再露出暱稱與照片
+                    Nickname: u.Status == DeletedStatus ? LeftUserName : u.Nickname,
+                    Photo: u.Status == DeletedStatus ? null : u.PhotoDataUrls.FirstOrDefault(),
                     // 停權到期的人已經回來了，狀態欄位還停在 SUSPENDED 是正常的
                     // （寫回 ACTIVE 的排程不是期限一到就跑），所以要 IsActive 說了算。
                     State: AccountStateService.IsActive(u.Status, u.SuspendedUntil, now) ? null : u.Status));

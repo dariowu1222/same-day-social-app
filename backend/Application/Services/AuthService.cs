@@ -208,6 +208,51 @@ public sealed class AuthService
             : null;
     }
 
+    /// <summary>刪除帳號的寬限期：本人申請、還沒到期、還沒真的刪。管理員改成 DELETED 的沒有申請時間，不算</summary>
+    internal static bool IsPendingDeletion(UserRecord user, DateTimeOffset now)
+        => user.Status == AccountStatus.DELETED.ToString()
+           && user.DeletionRequestedAt != null
+           && user.PurgeAfter != null
+           && user.PurgeAfter > now
+           && user.PurgedAt == null;
+
+    public const int DeletionGraceDays = 30;
+
+    /// <summary>
+    /// 登入時發現帳號在寬限期內：還沒按「復原」就先問；按了才取消刪除。
+    /// 回 null 代表已經復原，可以照常發 token。呼叫前密碼（或社群憑證）必須已經驗過——
+    /// 否則只憑 Email 就能把別人待刪的帳號叫回來
+    /// </summary>
+    private async Task<AuthServiceResult<AuthUserResponse>?> RestoreOrAskAsync(
+        UserRecord user, AuthAccountRecord account, bool restore, CancellationToken cancellationToken)
+    {
+        if (!restore)
+        {
+            var taiwanDate = user.PurgeAfter!.Value.ToOffset(TimeSpan.FromHours(8));
+            return AuthServiceResult<AuthUserResponse>.Fail(
+                "ACCOUNT_PENDING_DELETION",
+                $"你的帳號預定 {taiwanDate.Month} 月 {taiwanDate.Day} 日刪除");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        user.Status = AccountStatus.ACTIVE.ToString();
+        user.DeletionRequestedAt = null;
+        user.PurgeAfter = null;
+        user.UpdatedAt = now;
+        account.IsDisabled = false;
+        account.UpdatedAt = now;
+        try
+        {
+            await db!.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return AuthServiceResult<AuthUserResponse>.Fail("DATABASE_UNAVAILABLE", "目前無法連線資料庫，請稍後再試");
+        }
+        accountState?.Invalidate(user.Id);
+        return null;
+    }
+
     public async Task<AuthServiceResult<AuthUserResponse>> LoginAsync(LoginCommand command, CancellationToken cancellationToken)
     {
         if (db == null)
@@ -241,10 +286,32 @@ public sealed class AuthService
 
         if (user == null)
         {
-            return AuthServiceResult<AuthUserResponse>.Fail("ACCOUNT_DISABLED", "此帳號目前無法登入，請聯絡客服或稍後再試");
-        }
+            // 刪除寬限期內：密碼對了才告訴他「帳號待刪、要不要復原」，不然等於讓人用 Email 探帳號狀態
+            UserRecord? pending;
+            try
+            {
+                pending = await db.Users.FirstOrDefaultAsync(x => x.Id == account.UserId, cancellationToken);
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                return AuthServiceResult<AuthUserResponse>.Fail("DATABASE_UNAVAILABLE", "目前無法連線資料庫，請稍後再試");
+            }
 
-        if (!AuthSecurity.VerifyPassword(command.Password, account.PasswordHash))
+            if (pending == null || !IsPendingDeletion(pending, DateTimeOffset.UtcNow))
+            {
+                return AuthServiceResult<AuthUserResponse>.Fail("ACCOUNT_DISABLED", "此帳號目前無法登入，請聯絡客服或稍後再試");
+            }
+
+            if (!AuthSecurity.VerifyPassword(command.Password, account.PasswordHash))
+            {
+                return AuthServiceResult<AuthUserResponse>.Fail("INVALID_CREDENTIALS", "Email 或密碼錯誤，請重新確認");
+            }
+
+            var asked = await RestoreOrAskAsync(pending, account, command.Restore, cancellationToken);
+            if (asked != null) return asked;
+            user = pending;
+        }
+        else if (!AuthSecurity.VerifyPassword(command.Password, account.PasswordHash))
         {
             return AuthServiceResult<AuthUserResponse>.Fail("INVALID_CREDENTIALS", "Email 或密碼錯誤，請重新確認");
         }
@@ -265,10 +332,10 @@ public sealed class AuthService
 
     // Google 登入：用 Google 已驗證的 email 找帳號，沒有就建一個（無密碼，不能用密碼登入）。
     public Task<AuthServiceResult<AuthUserResponse>> GoogleLoginAsync(GoogleLoginCommand command, CancellationToken cancellationToken)
-        => SocialLoginAsync(command.Email, command.Name, command.TermsAccepted, command.Birthday, cancellationToken);
+        => SocialLoginAsync(command.Email, command.Name, command.TermsAccepted, command.Birthday, command.Restore, cancellationToken);
 
     public Task<AuthServiceResult<AuthUserResponse>> FacebookLoginAsync(FacebookLoginCommand command, CancellationToken cancellationToken)
-        => SocialLoginAsync(command.Email, command.Name, command.TermsAccepted, command.Birthday, cancellationToken);
+        => SocialLoginAsync(command.Email, command.Name, command.TermsAccepted, command.Birthday, command.Restore, cancellationToken);
 
     /// <summary>
     /// Google / Facebook 共用：以 email 為主鍵建立或登入帳號（provider 無關）。
@@ -286,7 +353,7 @@ public sealed class AuthService
     /// 等於把所有還沒更新 App 的既有使用者鎖在門外。
     /// </summary>
     private async Task<AuthServiceResult<AuthUserResponse>> SocialLoginAsync(
-        string emailRaw, string name, bool termsAccepted, string? birthday, CancellationToken cancellationToken)
+        string emailRaw, string name, bool termsAccepted, string? birthday, bool restore, CancellationToken cancellationToken)
     {
         if (db == null)
         {
@@ -328,7 +395,25 @@ public sealed class AuthService
             // 只要改用 Google 按一下就繞過去了——同一個 email、同一個帳號。
             if (existingUser == null)
             {
-                return AuthServiceResult<AuthUserResponse>.Fail("ACCOUNT_DISABLED", "此帳號目前無法登入，請聯絡客服或稍後再試");
+                // 刪除寬限期內：社群憑證已經在 controller 驗過，等同密碼對了
+                UserRecord? pending;
+                try
+                {
+                    pending = await db.Users.FirstOrDefaultAsync(x => x.Id == account.UserId, cancellationToken);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return AuthServiceResult<AuthUserResponse>.Fail("DATABASE_UNAVAILABLE", "目前無法連線資料庫，請稍後再試");
+                }
+
+                if (pending == null || !IsPendingDeletion(pending, now))
+                {
+                    return AuthServiceResult<AuthUserResponse>.Fail("ACCOUNT_DISABLED", "此帳號目前無法登入，請聯絡客服或稍後再試");
+                }
+
+                var asked = await RestoreOrAskAsync(pending, account, restore, cancellationToken);
+                if (asked != null) return asked;
+                existingUser = pending;
             }
 
             try
@@ -582,9 +667,15 @@ public sealed class AuthService
             }
             if (user != null)
             {
-                user.Nickname = "已離開的使用者";
-                user.Bio = "";
-                user.PhotoDataUrls = [];
+                // 申請後先進 30 天寬限期：暱稱、照片、貼文都先留著（別人看不到——非 active 的人
+                // 已經會從樹洞、配對、聊天消失），期間登入可以復原；到期由 AccountPurgeService 真的刪。
+                // 已經在寬限期的人再按一次不延長期限
+                var now = DateTimeOffset.UtcNow;
+                if (user.DeletionRequestedAt == null || user.PurgeAfter == null)
+                {
+                    user.DeletionRequestedAt = now;
+                    user.PurgeAfter = now.AddDays(DeletionGraceDays);
+                }
                 // users.status 也要改。auth_accounts.is_disabled 只有登入路徑會讀，
                 // 而每個已認證請求是看 users.status（見 AccountStateService 與
                 // Program.cs 的帳號狀態中介軟體）。先前只設 is_disabled，等於
@@ -1032,14 +1123,14 @@ public sealed record RegisterCommand(
     // 完整的出生年月日（yyyy-MM-dd）。新版一定會送；舊版 App 沒有這一欄，只有上面的 BirthYear。
     string? Birthday = null);
 
-public sealed record LoginCommand(string Email, string Password);
+public sealed record LoginCommand(string Email, string Password, bool Restore = false);
 
 // TermsAccepted／Birthday 只在「這個 email 還沒有帳號」時才會被看（見 SocialLoginAsync）。
 // 有預設值是因為已上架的版本不會送它們；那些人登入既有帳號不該受影響。
 // Birthday 是 yyyy-MM-dd 的出生年月日。
-public sealed record GoogleLoginCommand(string Email, string Name, bool TermsAccepted = false, string? Birthday = null);
+public sealed record GoogleLoginCommand(string Email, string Name, bool TermsAccepted = false, string? Birthday = null, bool Restore = false);
 
-public sealed record FacebookLoginCommand(string Email, string Name, bool TermsAccepted = false, string? Birthday = null);
+public sealed record FacebookLoginCommand(string Email, string Name, bool TermsAccepted = false, string? Birthday = null, bool Restore = false);
 
 public sealed record ConfirmRegistrationCommand(string Email, string Code);
 

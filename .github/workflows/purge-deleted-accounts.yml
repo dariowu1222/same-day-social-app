@@ -1,0 +1,52 @@
+# 刪除帳號：寬限期（30 天）到期的人真的刪
+#
+# 申請刪除後帳號先停用、資料留著，30 天內登入可以復原；到期之後由這支排程叫
+# /api/maintenance/purge-deleted-accounts 把個資、今日、樹洞、送出的訊息、上傳的檔案清掉。
+# 細節（分批、保存中延後、先刪檔再刪列）見 AccountPurgeService。
+#
+# 每天一次：對外說的是「30 天後刪除」，晚一天以內可以接受，晚一週不行。
+# UTC 19:00 = 台灣凌晨 3 點，使用量最低的時候。服務多半在睡，第一步先叫醒。
+
+name: Purge deleted accounts
+
+on:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: purge-deleted-accounts
+  cancel-in-progress: false
+
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 叫醒服務
+        env:
+          BASE: https://tongpin-api-twu8.onrender.com
+        run: curl -sS -o /dev/null --max-time 120 "$BASE/health" || true
+
+      - name: 刪除到期的帳號
+        env:
+          BASE: https://tongpin-api-twu8.onrender.com
+          SECRET: ${{ secrets.MAINTENANCE_TRIGGER_SECRET }}
+        run: |
+          if [ -z "$SECRET" ]; then
+            echo "沒有設定 MAINTENANCE_TRIGGER_SECRET，跳過。"
+            exit 0
+          fi
+          body=$(mktemp)
+          code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 600 \
+                   -X POST "$BASE/api/maintenance/purge-deleted-accounts" \
+                   -H "X-Maintenance-Trigger: $SECRET")
+          echo "HTTP $code"
+          cat "$body"
+          echo
+          # 404 = 端點沒啟用，或線上的後端還是沒有這支端點的舊版。都不是故障。
+          if [ "$code" = "404" ]; then
+            echo "端點不存在或未啟用，視為跳過。"
+            exit 0
+          fi
+          [ "$code" = "200" ]

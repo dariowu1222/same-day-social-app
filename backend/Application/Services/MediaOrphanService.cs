@@ -91,15 +91,19 @@ public sealed class MediaOrphanService(IServiceProvider services)
     /// 資料庫裡所有指到 Storage 的路徑。excludePostIds／excludeReplyIds 是「這一批正要清掉的列」，
     /// 它們自己的引用不算——樹洞保留期滿清除用這個確認檔案沒有別人在用（同一張圖可能被別的貼文、
     /// 大頭照、檢舉證據指到：發文只檢查網址是不是自家 Storage，不檢查是不是本人上傳的）。
+    /// excludeUserIds 是「這一批正要真刪的帳號」（AccountPurgeService）：他們的大頭照、今日、通知、
+    /// 送出的訊息，以及別人引用到他們訊息的 quoted_content 都會一起清掉，所以不算
     /// </summary>
     public static async Task<HashSet<string>> ReferencedPathsAsync(
         AppDbContext db,
         IReadOnlyCollection<string>? excludePostIds = null,
         IReadOnlyCollection<string>? excludeReplyIds = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyCollection<string>? excludeUserIds = null)
     {
         var skipPosts = excludePostIds?.ToList() ?? [];
         var skipReplies = excludeReplyIds?.ToList() ?? [];
+        var skipUsers = excludeUserIds?.ToList() ?? [];
         var refs = new HashSet<string>(StringComparer.Ordinal);
         void Add(string? text)
         {
@@ -118,14 +122,19 @@ public sealed class MediaOrphanService(IServiceProvider services)
         }
 
         // 聊天：圖片、語音訊息的網址放在 content；引用別人的圖時也會出現在 quoted_content
+        var purgingMessageIds = skipUsers.Count == 0
+            ? new HashSet<string>()
+            : (await db.ChatMessages.AsNoTracking().Where(x => skipUsers.Contains(x.SenderId)).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
         foreach (var m in await db.ChatMessages.AsNoTracking()
                      .Where(x => x.Content.Contains("/storage/v1/object/public/") || (x.QuotedContent != null && x.QuotedContent.Contains("/storage/v1/object/public/")))
-                     .Select(x => new { x.Content, x.QuotedContent }).ToListAsync(ct))
+                     .Select(x => new { x.SenderId, x.Content, x.QuotedContent, x.QuotedMessageId }).ToListAsync(ct))
         {
-            Add(m.Content); Add(m.QuotedContent);
+            if (skipUsers.Contains(m.SenderId)) continue;
+            Add(m.Content);
+            if (m.QuotedMessageId == null || !purgingMessageIds.Contains(m.QuotedMessageId)) Add(m.QuotedContent);
         }
 
-        foreach (var photos in await db.Users.AsNoTracking().Select(x => x.PhotoDataUrls).ToListAsync(ct)) AddAll(photos);
+        foreach (var photos in await db.Users.AsNoTracking().Where(x => !skipUsers.Contains(x.Id)).Select(x => x.PhotoDataUrls).ToListAsync(ct)) AddAll(photos);
 
         // 檢舉證據與後台紀錄：裡面出現的網址也算有人指到
         foreach (var r in await db.Reports.AsNoTracking().Select(x => new { x.Detail, x.ContextSnapshot, x.Resolution }).ToListAsync(ct))
@@ -136,8 +145,8 @@ public sealed class MediaOrphanService(IServiceProvider services)
         AddAll(await db.RantReports.AsNoTracking().Select(x => x.Reason).ToListAsync(ct));
         AddAll(await db.ModerationAudits.AsNoTracking().Select(x => x.Note).ToListAsync(ct));
         AddAll(await db.AccountSanctions.AsNoTracking().Select(x => x.Reason).ToListAsync(ct));
-        AddAll(await db.TodayEntries.AsNoTracking().Select(x => x.Content).ToListAsync(ct));
-        foreach (var n in await db.Notifications.AsNoTracking().Select(x => new { x.Title, x.Body }).ToListAsync(ct))
+        AddAll(await db.TodayEntries.AsNoTracking().Where(x => !skipUsers.Contains(x.UserId)).Select(x => x.Content).ToListAsync(ct));
+        foreach (var n in await db.Notifications.AsNoTracking().Where(x => !skipUsers.Contains(x.RecipientId)).Select(x => new { x.Title, x.Body }).ToListAsync(ct))
         {
             Add(n.Title); Add(n.Body);
         }

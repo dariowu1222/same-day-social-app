@@ -12,6 +12,7 @@ import {
   requestPasswordReset,
   verifyPasswordReset,
   SOCIAL_CONSENT_REQUIRED,
+  ACCOUNT_PENDING_DELETION,
   type ConsentAnswer,
 } from './api'
 import ConsentScreen, { TermsRow } from './ConsentScreen'
@@ -158,6 +159,18 @@ function isConsentRequired(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === SOCIAL_CONSENT_REQUIRED
 }
 
+/**
+ * 帳號申請刪除還在 30 天寬限期內。也不是錯誤：問他要不要復原。
+ * 後端只有在密碼（或社群憑證）對了之後才會回這個，所以不會洩漏帳號存不存在
+ */
+function pendingDeletionMessage(error: unknown): string | null {
+  const e = error as { code?: string; message?: string } | null
+  return e?.code === ACCOUNT_PENDING_DELETION ? (e.message || '你的帳號預定刪除') : null
+}
+
+/** 復原確認框：說明文字來自後端（帶預定刪除日期），按下復原就帶同一組憑證再送一次 */
+type RestorePrompt = { message: string; restore: () => Promise<void> }
+
 type Props = {
   onAuthenticated: (user: DemoUser, remember: boolean) => void
 }
@@ -207,6 +220,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
   const [gender, setGender] = useState('PRIVATE')
   const [agreed, setAgreed] = useState(false)
   const [pendingSocial, setPendingSocial] = useState<PendingSocial | null>(null)
+  const [restorePrompt, setRestorePrompt] = useState<RestorePrompt | null>(null)
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(null)
   const [authMessage, setAuthMessage] = useState('')
   const [authError, setAuthError] = useState('')
@@ -378,8 +392,17 @@ export default function LoginPage({ onAuthenticated }: Props) {
         setLoginEmailError('請輸入有效的 Email 格式')
         throw new Error('請輸入有效的 Email 格式')
       }
-      const user = await loginAccount({ email, password }, rememberMe)
-      onAuthenticated(user, rememberMe)
+      try {
+        onAuthenticated(await loginAccount({ email, password }, rememberMe), rememberMe)
+      } catch (error) {
+        const message = pendingDeletionMessage(error)
+        if (!message) throw error
+        const credentials = { email, password }
+        setRestorePrompt({
+          message,
+          restore: async () => onAuthenticated(await loginAccount({ ...credentials, restore: true }, rememberMe), rememberMe),
+        })
+      }
     })
   }
 
@@ -421,10 +444,10 @@ export default function LoginPage({ onAuthenticated }: Props) {
     })
   }
 
-  function sendSocialCredential(pending: PendingSocial, consent?: ConsentAnswer) {
+  function sendSocialCredential(pending: PendingSocial, consent?: ConsentAnswer, restore?: boolean) {
     return pending.provider === 'google'
-      ? googleLogin(pending.credential, rememberMe, consent)
-      : facebookLogin(pending.credential, rememberMe, consent)
+      ? googleLogin(pending.credential, rememberMe, consent, restore)
+      : facebookLogin(pending.credential, rememberMe, consent, restore)
   }
 
   /**
@@ -441,6 +464,14 @@ export default function LoginPage({ onAuthenticated }: Props) {
     try {
       onAuthenticated(await sendSocialCredential(pending), rememberMe)
     } catch (error) {
+      const message = pendingDeletionMessage(error)
+      if (message) {
+        setRestorePrompt({
+          message,
+          restore: async () => onAuthenticated(await sendSocialCredential(pending, undefined, true), rememberMe),
+        })
+        return
+      }
       if (!isConsentRequired(error)) throw error
       setPendingSocial(pending)
       setOptionsOpen(false)
@@ -563,6 +594,35 @@ export default function LoginPage({ onAuthenticated }: Props) {
     })
   }
 
+  // 復原確認框：歡迎頁（社群登入）與 Email 登入頁都可能跳
+  const restoreDialog = restorePrompt && (
+    <div className="cr-confirm-mask" onClick={() => !submitting && setRestorePrompt(null)}>
+      <div className="cr-confirm" role="alertdialog" aria-labelledby="restore-title" onClick={(e) => e.stopPropagation()}>
+        <div className="cr-confirm-title" id="restore-title">要復原帳號嗎</div>
+        <div className="cr-confirm-desc">{restorePrompt.message}<br />復原後刪除申請會取消，一切照舊</div>
+        <div className="cr-confirm-actions">
+          <button className="cr-confirm-cancel" type="button" disabled={submitting} onClick={() => setRestorePrompt(null)}>
+            先不要
+          </button>
+          <button
+            className="cr-confirm-ok"
+            type="button"
+            disabled={submitting}
+            onClick={() => {
+              const prompt = restorePrompt
+              void runAuthAction(async () => {
+                await prompt.restore()
+                setRestorePrompt(null)
+              })
+            }}
+          >
+            {submitting ? '復原中' : '復原並登入'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+
   if (mode === 'welcome') {
     return (
       <AuthFrame variant="warm" center>
@@ -624,6 +684,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
             </button>
           </div>
         </div>
+        {restoreDialog}
       </AuthFrame>
     )
   }
@@ -953,6 +1014,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
           建立帳號
         </button>
       </p>
+      {restoreDialog}
     </AuthFrame>
   )
 }

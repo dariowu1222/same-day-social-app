@@ -1144,6 +1144,31 @@ public sealed class RantService
             mediaFailed = true;
             staleReplies = [];
         }
+
+        var stalePosts = db.RantPosts
+            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff && !preserved.Contains(x.Id))
+            .ToList();
+        // 刪除或清空，媒體都不再需要；清空過的殼已經沒有網址，不會重複刪
+        if (stalePosts.Count > 0
+            && !await DeleteMediaAsync(stalePosts.SelectMany(PostMedia), stalePosts.Select(x => x.Id).ToList(), staleReplies.Select(x => x.Id).ToList(), ct))
+        {
+            mediaFailed = true;
+            stalePosts = [];
+        }
+
+        var (replies, removed, redacted) = RemoveRows(db, staleReplies, stalePosts);
+        return new RantPurgeOutcome(replies, removed, redacted, true, mediaFailed);
+    }
+
+    /// <summary>
+    /// 把已經決定要清的回應與貼文從資料庫拿掉（媒體檔要在呼叫前就刪好）。
+    /// 回應：連同愛心一起刪，底下漏網的子回應改成第一層。
+    /// 貼文：沒有別人的回應就整篇刪；還有回應的清空成殼，讓底下的回應有地方掛。
+    /// 保留期滿清除與帳號真刪（AccountPurgeService）共用
+    /// </summary>
+    internal static (int Replies, int Posts, int Redacted) RemoveRows(
+        AppDbContext db, List<RantReplyRecord> staleReplies, List<RantPostRecord> stalePosts)
+    {
         if (staleReplies.Count > 0)
         {
             var replyIds = staleReplies.Select(x => x.Id).ToList();
@@ -1161,16 +1186,6 @@ public sealed class RantService
             db.SaveChanges();
         }
 
-        var stalePosts = db.RantPosts
-            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff && !preserved.Contains(x.Id))
-            .ToList();
-        // 刪除或清空，媒體都不再需要；清空過的殼已經沒有網址，不會重複刪
-        if (stalePosts.Count > 0
-            && !await DeleteMediaAsync(stalePosts.SelectMany(PostMedia), stalePosts.Select(x => x.Id).ToList(), [], ct))
-        {
-            mediaFailed = true;
-            stalePosts = [];
-        }
         var removed = 0;
         var redacted = 0;
         if (stalePosts.Count > 0)
@@ -1218,13 +1233,13 @@ public sealed class RantService
             db.SaveChanges();
         }
 
-        return new RantPurgeOutcome(staleReplies.Count, removed, redacted, true, mediaFailed);
+        return (staleReplies.Count, removed, redacted);
     }
 
-    private static IEnumerable<string> ReplyMedia(RantReplyRecord reply)
+    internal static IEnumerable<string> ReplyMedia(RantReplyRecord reply)
         => new[] { reply.ImageUrl, reply.ThumbUrl, reply.AudioUrl }.Where(x => !string.IsNullOrWhiteSpace(x))!;
 
-    private static IEnumerable<string> PostMedia(RantPostRecord post)
+    internal static IEnumerable<string> PostMedia(RantPostRecord post)
         => post.ImageUrls.Concat(post.ThumbUrls).Append(post.ImageUrl).Append(post.AudioUrl)
             .Where(x => !string.IsNullOrWhiteSpace(x))!;
 

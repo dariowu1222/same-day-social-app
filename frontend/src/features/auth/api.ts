@@ -27,7 +27,13 @@ export async function confirmRegistration(payload: { email: string; code: string
   return response.data
 }
 
-export async function loginAccount(payload: { email: string; password: string }, remember: boolean) {
+/**
+ * 帳號在刪除的寬限期（30 天）內。後端的訊息裡有預定刪除的日期，
+ * 前端問要不要復原，要的話帶同一組憑證加 restore: true 再送一次
+ */
+export const ACCOUNT_PENDING_DELETION = 'ACCOUNT_PENDING_DELETION'
+
+export async function loginAccount(payload: { email: string; password: string; restore?: boolean }, remember: boolean) {
   const response = await request<{ userId: string; nickname: string; email: string; token?: string }>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -67,19 +73,19 @@ export async function giveConsent(answer: ConsentAnswer) {
   return response.data
 }
 
-export async function googleLogin(idToken: string, remember: boolean, consent?: ConsentAnswer) {
+export async function googleLogin(idToken: string, remember: boolean, consent?: ConsentAnswer, restore?: boolean) {
   const response = await request<{ userId: string; nickname: string; email: string; token?: string }>('/api/auth/google', {
     method: 'POST',
-    body: JSON.stringify({ idToken, ...consent }),
+    body: JSON.stringify({ idToken, ...consent, restore }),
   })
   if (response.data.token) setAuthToken(response.data.token, remember)
   return response.data
 }
 
-export async function facebookLogin(accessToken: string, remember: boolean, consent?: ConsentAnswer) {
+export async function facebookLogin(accessToken: string, remember: boolean, consent?: ConsentAnswer, restore?: boolean) {
   const response = await request<{ userId: string; nickname: string; email: string; token?: string }>('/api/auth/facebook', {
     method: 'POST',
-    body: JSON.stringify({ accessToken, ...consent }),
+    body: JSON.stringify({ accessToken, ...consent, restore }),
   })
   if (response.data.token) setAuthToken(response.data.token, remember)
   return response.data
