@@ -246,6 +246,14 @@ public sealed class AdminUserService
         u.StatusReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         u.SuspendedUntil = until;
         u.UpdatedAt = now;
+        // 離開 DELETED（復原、改停權、封鎖）就把自助刪除的寬限期一起清掉。
+        // 留著的話，之後他自己再按刪除會沿用舊的到期日（DeleteAccount 只在沒有日期時才設），
+        // 或後台再標 DELETED 時，排程會把他當成已經到期，沒有寬限就真的刪
+        if (status != AccountStatus.DELETED)
+        {
+            u.DeletionRequestedAt = null;
+            u.PurgeAfter = null;
+        }
 
         // 要不要停掉登入，從狀態本身算出來，不另外由呼叫端傳一個布林進來。
         // 傳進來的話等於同一件事有兩個說法，而那兩個說法只要有一次對不上

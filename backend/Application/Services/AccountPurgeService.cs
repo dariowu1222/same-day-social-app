@@ -96,7 +96,9 @@ public sealed class AccountPurgeService
             {
                 try
                 {
-                    rows += await PurgeOneAsync(user, ct);
+                    var done = await PurgeOneAsync(user.Id, now, ct);
+                    if (done == null) continue; // 中間被復原或已經清過，這次不算
+                    rows += done.Value;
                     purged++;
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -170,15 +172,46 @@ public sealed class AccountPurgeService
         return await media.DeleteAsync(list, ct) ? (list.Count, true) : (0, false);
     }
 
-    /// <summary>一個人一個交易。回傳刪掉或改掉的列數（只用來寫紀錄）</summary>
-    private async Task<int> PurgeOneAsync(UserRecord user, CancellationToken ct)
+    /// <summary>
+    /// 一個人一個交易。回傳刪掉或改掉的列數（只用來寫紀錄）；這個人已經不該清（中間復原了、
+    /// 或上一次其實已經 commit 成功）回 null。
+    ///
+    /// 正式環境開了 EnableRetryOnFailure，重試策略不接受自己 BeginTransaction 的交易
+    /// （會丟 "does not support user-initiated transactions"），所以整段交易要交給
+    /// CreateExecutionStrategy().ExecuteAsync 跑；連線斷掉重試時整段重來，
+    /// 開頭先清掉追蹤、重新查這個人，不沿用上一輪改到一半的實體。
+    /// </summary>
+    private async Task<int?> PurgeOneAsync(string id, DateTimeOffset dueBy, CancellationToken ct)
     {
         var context = db!;
-        var id = user.Id;
+        if (!context.Database.IsRelational())
+        {
+            context.ChangeTracker.Clear();
+            return await PurgeOneCoreAsync(context, id, dueBy, ct);
+        }
+
+        var strategy = context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            context.ChangeTracker.Clear();
+            await using var tx = await context.Database.BeginTransactionAsync(ct);
+            var result = await PurgeOneCoreAsync(context, id, dueBy, ct);
+            await tx.CommitAsync(ct);
+            return result;
+        });
+    }
+
+    private static async Task<int?> PurgeOneCoreAsync(AppDbContext context, string id, DateTimeOffset dueBy, CancellationToken ct)
+    {
         var now = DateTimeOffset.UtcNow;
-        await using IDbContextTransaction? tx = context.Database.IsRelational()
-            ? await context.Database.BeginTransactionAsync(ct)
-            : null;
+        // 在交易裡重查：條件跟挑批次時一樣，中間被復原（登入取消刪除、後台改狀態）就不動
+        var deleted = nameof(AccountStatus.DELETED);
+        var user = await context.Users.FirstOrDefaultAsync(u => u.Id == id
+                                                                && u.Status == deleted
+                                                                && u.DeletionRequestedAt != null
+                                                                && u.PurgeAfter != null && u.PurgeAfter <= dueBy
+                                                                && u.PurgedAt == null, ct);
+        if (user == null) return null;
 
         // 樹洞：他的貼文與回應比照保留期滿清除——有別人回應的貼文清空成殼，子回應改第一層
         var posts = await context.RantPosts.Where(p => p.UserId == id).ToListAsync(ct);
@@ -229,7 +262,6 @@ public sealed class AccountPurgeService
         count++;
 
         await context.SaveChangesAsync(ct);
-        if (tx != null) await tx.CommitAsync(ct);
         return count;
     }
 

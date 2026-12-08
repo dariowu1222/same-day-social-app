@@ -275,6 +275,56 @@ public sealed class AccountDeletionTests
         return db;
     }
 
+    // ── 後台改狀態 ──
+
+    /// <summary>
+    /// 後台把寬限期中（或已到期）的人改回 ACTIVE，要把到期日一起清掉。
+    /// 留著的話，他之後自己再按刪除會沿用舊日期——下一次排程就真的刪，沒有 30 天可以反悔
+    /// </summary>
+    [Fact]
+    public async Task AnAdminRestoreClearsTheOldDeadline()
+    {
+        var db = Seed(nameof(AnAdminRestoreClearsTheOldDeadline));
+        MakeDue(db);
+
+        Assert.True(Admin(db).Unban(Leaver, "admin_1", "誤刪"));
+
+        var user = db.Users.Single(u => u.Id == Leaver);
+        Assert.Equal(nameof(AccountStatus.ACTIVE), user.Status);
+        Assert.Null(user.DeletionRequestedAt);
+        Assert.Null(user.PurgeAfter);
+
+        Assert.True(Auth(db).DeleteAccount(Leaver));
+        Assert.True(db.Users.Single(u => u.Id == Leaver).PurgeAfter > DateTimeOffset.UtcNow.AddDays(AuthService.DeletionGraceDays - 1));
+        Assert.Equal(0, (await Purger(db, new RecordingMedia()).PurgeDueAsync()).Purged);
+        Assert.Equal("小離", db.Users.Single(u => u.Id == Leaver).Nickname);
+    }
+
+    /// <summary>
+    /// 復原之後後台再標 DELETED，排程也不能拿舊日期當成已到期。
+    /// （後台停權、標 DELETED 會撤銷後台 session，用到 ExecuteUpdate，InMemory 跑不了，這裡直接改狀態代替）
+    /// </summary>
+    [Fact]
+    public async Task AnAdminDeletionAfterARestoreIsNotPurged()
+    {
+        var db = Seed(nameof(AnAdminDeletionAfterARestoreIsNotPurged));
+        MakeDue(db);
+        Assert.True(Admin(db).Unban(Leaver, "admin_1", "誤刪"));
+
+        db.Users.Single(u => u.Id == Leaver).Status = nameof(AccountStatus.DELETED);
+        db.SaveChanges();
+
+        Assert.Equal(0, (await Purger(db, new RecordingMedia()).PurgeDueAsync()).Purged);
+        Assert.Equal("小離", db.Users.Single(u => u.Id == Leaver).Nickname);
+    }
+
+    private static AdminUserService Admin(AppDbContext db)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton(db);
+        return new AdminUserService(services.BuildServiceProvider());
+    }
+
     private static void MakeDue(AppDbContext db)
     {
         var user = db.Users.Single(u => u.Id == Leaver);
