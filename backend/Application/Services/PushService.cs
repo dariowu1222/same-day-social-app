@@ -15,37 +15,28 @@ public sealed record PushDigestResult(
 /// <summary>
 /// 每兩小時一次的彙總推播。
 ///
-/// 刻意不做「每則訊息即時推」：那會把使用者轟炸到關掉通知。這裡每兩小時
-/// 把未讀訊息與未讀通知合成一則，而且只在「距離上次推播之後真的有新東西」
+/// 每兩小時把未讀訊息與未讀通知合成一則，而且只在「距離上次推播之後真的有新東西」
 /// 時才送——否則每兩小時收到同一句話，第一天就會被關掉。
+///
+/// 聊天新訊息與配對成功另外有即時推播（InstantPush.cs，2026-12-16 加的），
+/// 這裡負責的是它沒推的部分：樹洞的互動、安靜時段裡發生的事、同一個對話裡
+/// 第一則之後的訊息。已經即時通知過的那幾則會從這裡扣掉，不會兩小時後再報一次。
 ///
 /// 觸發源放外部（GitHub Actions）而不是 BackgroundService：Render 免費方案
 /// 閒置 15 分鐘就休眠、行程整個停掉，PeriodicTimer 不會跑、醒來還會重新計時。
 /// </summary>
 public sealed class PushService(
     IServiceProvider services,
-    PushSender sender,
+    IPushSender sender,
     IOptions<PushOptions> options,
     ILogger<PushService> logger)
 {
     private readonly AppDbContext? db = services.GetService<AppDbContext>();
     private readonly PushOptions options = options.Value;
 
-    private static readonly TimeZoneInfo Taipei = ResolveTaipei();
-
-    private static TimeZoneInfo ResolveTaipei()
-    {
-        // Linux（Render）用 IANA 名稱、Windows 用自己的 id，兩邊都試
-        foreach (var id in new[] { "Asia/Taipei", "Taipei Standard Time" })
-        {
-            try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
-            catch (TimeZoneNotFoundException) { }
-            catch (InvalidTimeZoneException) { }
-        }
-
-        // 台灣固定 UTC+8、沒有日光節約，找不到時區資料時直接寫死也不會錯
-        return TimeZoneInfo.CreateCustomTimeZone("TW", TimeSpan.FromHours(8), "Taipei", "Taipei");
-    }
+    // 即時推播通知過什麼。沒有註冊（測試、或哪天把即時推播整個拿掉）時就是 null，
+    // 下面兩處扣除都不會發生，行為跟只有彙總推播的時候一模一樣。
+    private readonly InstantPushLedger? instant = services.GetService<InstantPushLedger>();
 
     /// <summary>把一台裝置的 token 綁到使用者身上。同一個 token 換人登入時改綁。</summary>
     public void RegisterToken(string userId, string token, string platform)
@@ -88,13 +79,9 @@ public sealed class PushService(
         }
 
         var nowUtc = DateTimeOffset.UtcNow;
-        var hour = TimeZoneInfo.ConvertTime(nowUtc, Taipei).Hour;
 
         // 安靜時段。cron 本來就排在白天，這是擋手動觸發用的第二道防線。
-        var quiet = options.QuietStartHour > options.QuietEndHour
-            ? hour >= options.QuietStartHour || hour < options.QuietEndHour
-            : hour >= options.QuietStartHour && hour < options.QuietEndHour;
-        if (quiet)
+        if (PushClock.IsQuiet(options, nowUtc))
         {
             return new PushDigestResult("QUIET_HOURS", 0, 0, 0, 0, 0);
         }
@@ -155,6 +142,9 @@ public sealed class PushService(
                 if (member.UserId == message.SenderId) continue;
                 if (message.CreatedAt <= member.At) continue;
                 if (reportedPairs.Contains((member.UserId, message.SenderId))) continue;
+                // 這一則（或它之後的某一則）已經即時推過了，不要兩小時後再報一次。
+                // 即時推播在對方讀之前只推第一則，後面沒推的那幾則不在此列，照常彙總。
+                if (instant?.CoversMessage(member.UserId, message.ChatRoomId, message.CreatedAt) == true) continue;
 
                 if (!perUser.TryGetValue(member.UserId, out var acc))
                 {
@@ -190,6 +180,10 @@ public sealed class PushService(
                 Count = g.Count(),
                 Latest = g.Max(x => x.CreatedAt),
             })
+            .ToList()
+            // 配對成功已經即時推過的人，這一類就不再算進彙總。看的是「最新一則」：
+            // 之後又配對成功、但那次因為安靜時段沒推出去的話，最新一則會比紀錄新，照常彙總。
+            .Where(x => !(x.Type == "MATCH" && instant?.CoversMatch(x.RecipientId, x.Latest) == true))
             .ToList();
 
         var candidateIds = messageStats.Keys

@@ -137,6 +137,14 @@ public sealed class ChatsController(ChatService chatService, MediaUrlPolicy medi
         }
 
         var message = chatService.SendMessage(chatRoomId, CallerId, content, request.QuotedMessageId);
+
+        // 對方沒開著 App 的時候，下面兩則即時事件都到不了他那裡。排一則推播：
+        // 這裡只是丟進佇列，該不該推、推給誰由背景決定（見 InstantPush.cs），
+        // 這個請求不會為它多等。排在即時事件之前，是因為訊息已經寫進去了——
+        // 就算下面的連線事件丟例外，推播也不該跟著漏掉。
+        (HttpContext?.RequestServices?.GetService(typeof(InstantPushQueue)) as InstantPushQueue)
+            ?.MessageSent(chatRoomId, CallerId, gate.PeerIds, message.CreatedAt);
+
         await chatHub.Clients.Group(ChatHub.RoomGroup(chatRoomId)).SendAsync("messageReceived", message);
 
         // 房間群組只有在聊天頁才 join，但未讀徽章在任何分頁都要會動。
