@@ -1118,7 +1118,8 @@ public sealed class MatchService
     private static string LabelOf(EventType type) =>
         EventLabels.TryGetValue(type, out var label) ? label : type.ToString();
 
-    private static string BuildReason(TodayEntry? current, MatchType type)
+    // BuildReason／BuildIcebreaker 開成 internal 是為了讓測試能把每一種組合掃過一遍。
+    internal static string BuildReason(TodayEntry? current, MatchType type)
     {
         return type switch
         {
@@ -1128,21 +1129,26 @@ public sealed class MatchService
             MatchType.SAME_INTEREST => "你們今天提到相近的興趣，可以從一件小事慢慢聊起",
             MatchType.COMPLEMENTARY => "你們期待的回應方式相容，適合低壓地互相聽聽看",
             MatchType.SAME_EMOTION => "事件不一定相同，但你們今天的情緒很接近",
-            _ => "你們適合同步完成一個小任務，用低壓方式慢慢認識"
+            // 走到這裡的是 TASK_COMPATIBLE：事件、興趣、回應方式、情緒都沒有對上。
+            // 以前這句推薦兩個人「一起完成一個小任務」，但任務功能已經下架，
+            // 卡片上寫著一個找不到入口的東西。現在照實說：你們今天不太一樣。
+            _ => "你們今天遇到的事不太一樣，也許正好能聽聽不同的一天"
         };
     }
 
-    private static string BuildIcebreaker(TodayEntry? current, MatchType type)
+    internal static string BuildIcebreaker(TodayEntry? current, MatchType type)
     {
         return type switch
         {
             MatchType.SAME_EVENT when current?.EventType == EventType.WORK_STRESS => "你今天也是那種明明很努力，卻被誤會的感覺嗎？",
-            // WORK 沒有自己的句子的話會掉到最下面那句「一起完成一個小任務」，
-            // 那是給 TASK_COMPATIBLE 用的，配在「我們今天都在講工作」上語氣是歪的。
+            // WORK 沒有自己的句子的話會掉到最下面那句通用的開場，
+            // 配在「我們今天都在講工作」上太泛了。
             MatchType.SAME_EVENT when current?.EventType == EventType.WORK => "你今天工作上有沒有哪件事，是做完會想跟人說一聲的？",
             MatchType.SAME_EMOTION => "你今天也有那種說不上來，但很想有人懂的感覺嗎？",
             MatchType.SAME_INTEREST => "你今天提到的興趣我也有感，要不要先從一件小事聊起？",
-            _ => "如果今天不用急著聊天，要不要先一起完成一個小任務？"
+            // 通用的開場。其餘事件類型的 SAME_EVENT、COMPLEMENTARY、TASK_COMPATIBLE 都會用到，
+            // 所以不能提任何特定功能——以前這句邀對方「一起完成一個小任務」，任務已經下架。
+            _ => "今天有沒有哪件小事，是你想找人說說的？"
         };
     }
 
