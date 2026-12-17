@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同頻 Today｜今天，也找個懂你的人</title>
+<meta name="description" content="從今天發生的一件事開始，遇見剛好懂你的人。不滑照片，不急著配對。同頻 Today 是台灣的情緒共鳴社群，Android 即將上架">
+<link rel="canonical" href="https://dariowu1222.github.io/same-day-social-app/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:site_name" content="同頻 Today">
+<meta property="og:title" content="同頻 Today｜今天，也找個懂你的人">
+<meta property="og:description" content="從今天發生的一件事開始，遇見剛好懂你的人。不滑照片，不急著配對">
+<meta property="og:url" content="https://dariowu1222.github.io/same-day-social-app/">
+<meta property="og:image" content="https://dariowu1222.github.io/same-day-social-app/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#faf7f2">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+/* 同頻 Today 介紹頁
+   顏色、兩顆圓、有厚度的按鈕都跟 App 歡迎頁同一套（frontend/src/styles/15-welcome.css），
+   App 那邊改了這裡要跟著改。 */
+:root{
+  --bg:#faf7f2; --paper:#fffdf9; --ink:#33241b; --title:#3e1d0a; --soft:#705c4e;
+  --coral:#c9502f; --coral-lip:#983a1e; --green:#3f7d5e; --line:#e6d9ca; --yellow:#f2b84b;
+  --deep:#3e1d0a; --deep-lip:#2a1306; --cream:#f7ecdc;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  font-size:17px;line-height:1.85;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+img{display:block;width:100%;height:auto}
+a{color:inherit}
+a:focus-visible{outline:3px solid var(--green);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.nb{white-space:nowrap}
+h1,h2,h3{margin:0;color:var(--title);font-weight:900;line-height:1.25;letter-spacing:.01em}
+p{margin:0}
+
+/* ── 頂列 ── */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:22px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:900;font-size:21px;color:var(--title)}
+.brand svg{width:46px;height:auto;flex:none}
+.brand em{font-style:normal;font-weight:700;color:var(--coral)}
+.status{
+  display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;
+  background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);
+  font-size:13.5px;font-weight:700;color:var(--soft);white-space:nowrap;
+}
+.status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}
+
+/* ── 第一屏 ── */
+.hero{position:relative;isolation:isolate;overflow:hidden}
+.blob{position:absolute;z-index:-1;border-radius:50%;aspect-ratio:1}
+.blob-a{width:min(78vw,560px);left:-22%;top:-150px;background:#fbe8dd}
+.blob-b{width:min(52vw,380px);right:-16%;top:-110px;background:#fbeeda}
+.blob-c{width:min(64vw,480px);right:-20%;bottom:-200px;background:#f6d3c3}
+.hero-grid{display:grid;gap:8px;padding-block:12px 72px}
+.hero-art{padding:24px 0 20px}
+h1{font-size:clamp(42px,12vw,60px);line-height:1.16}
+.lead{margin-top:18px;font-size:19px;line-height:1.75;color:var(--soft);font-weight:500}
+.cta{margin-top:30px;max-width:420px}
+.keycap{
+  position:relative;display:flex;align-items:center;justify-content:center;
+  height:60px;margin-bottom:5px;padding:0 56px;border-radius:18px;
+  background:var(--coral);color:#fff;text-decoration:none;
+  font-size:18px;font-weight:700;letter-spacing:.04em;
+  box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3),0 5px 0 var(--coral-lip);
+  transition:transform .08s,box-shadow .08s;
+}
+.keycap:active{transform:translateY(5px);box-shadow:inset 0 1.5px 0 rgba(255,255,255,.3),0 0 0 var(--coral-lip)}
+.keycap i{
+  position:absolute;right:15px;top:50%;width:30px;height:30px;margin-top:-15px;
+  border-radius:50%;background:#fff;transition:transform .15s;
+}
+.keycap i::after{
+  content:"";position:absolute;left:9px;top:10px;width:9px;height:9px;
+  border-top:2.5px solid var(--coral);border-right:2.5px solid var(--coral);transform:rotate(45deg);
+}
+.keycap:hover i{transform:translateX(3px)}
+.cta-note{margin-top:14px;font-size:14.5px;line-height:1.7;color:var(--soft)}
+.cta-note a{color:var(--title);font-weight:700;text-underline-offset:4px;text-decoration-color:var(--coral);text-decoration-thickness:2px}
+
+/* ── 兩顆圓（跟 App 的 SyncHero 同一份幾何）── */
+.sync-hero{
+  --d:96px;position:relative;width:calc(var(--d)*2.6);height:calc(var(--d)*1.7);
+  margin:0 auto;transform-origin:50% 62%;
+}
+/* 第一屏的兩顆圓不會合成愛心，不必留愛心下半部的高度 */
+.hero .sync-hero{height:calc(var(--d)*1.15)}
+.sync-dot,.sync-diamond{position:absolute;left:calc(50% - var(--d)/2);width:var(--d);height:var(--d)}
+.sync-dot{top:calc(var(--d)*.05);transition:transform .3s ease-out}
+.sync-dot-me{transform:translateX(calc(var(--d)*-.74))}
+.sync-dot-you{transform:translateX(calc(var(--d)*.74))}
+.sync-bob{display:block;width:100%;height:100%;animation:sync-bob 3s ease-in-out infinite}
+.sync-dot-you .sync-bob{animation-delay:-1.5s}
+@keyframes sync-bob{0%,100%{transform:translateY(-4px)}50%{transform:translateY(4px)}}
+.sync-ball{position:relative;display:block;width:100%;height:100%;border-radius:50%;background:var(--coral)}
+.sync-dot-you .sync-ball{background:var(--green)}
+.sync-dot-you .sync-ball::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--coral);opacity:0;transition:opacity .15s}
+.sync-ball i{position:absolute;top:36%;width:11%;height:15%;border-radius:50%;background:#33241b;transition:opacity .15s}
+.sync-dot-me .sync-ball i{left:54%}
+.sync-dot-me .sync-ball i+i{left:74%}
+.sync-dot-you .sync-ball i{left:15%}
+.sync-dot-you .sync-ball i+i{left:35%}
+.sync-diamond{z-index:1;top:calc(var(--d)*.4036);background:var(--coral);transform:rotate(45deg) scale(0);transition:transform .12s}
+.sync-hero.is-merged .sync-dot{transition:transform .55s cubic-bezier(.5,0,.2,1.3)}
+.sync-hero.is-merged .sync-dot-me{transform:translateX(calc(var(--d)*-.3536))}
+.sync-hero.is-merged .sync-dot-you{transform:translateX(calc(var(--d)*.3536))}
+.sync-hero.is-merged .sync-dot-you .sync-ball::after{opacity:1;transition:opacity .25s .22s}
+.sync-hero.is-merged .sync-ball i{opacity:0}
+.sync-hero.is-merged .sync-diamond{transform:rotate(45deg) scale(1);transition:transform .25s ease-out .3s}
+.sync-hero.is-merged{animation:sync-beat .45s .62s}
+@keyframes sync-beat{40%{transform:scale(1.12)}}
+.sync-spark{position:absolute;z-index:2;left:calc(50% - 4px);top:calc(var(--d)*.78 - 4px);width:8px;height:8px;border-radius:50%;background:var(--yellow);opacity:0}
+.sync-spark:nth-of-type(2n){background:var(--green)}
+.sync-hero.is-merged .sync-spark{animation:sync-spark .6s .62s ease-out}
+@keyframes sync-spark{
+  0%{opacity:1;transform:rotate(var(--deg)) translateY(calc(var(--d)*-.7)) scale(.4)}
+  100%{opacity:0;transform:rotate(var(--deg)) translateY(calc(var(--d)*-1.3)) scale(1)}
+}
+
+/* ── 我今天也是這樣 ── */
+.idea{padding:64px 0 24px}
+.idea-grid{display:grid;gap:40px}
+h2{font-size:clamp(30px,8vw,46px)}
+.idea p{margin-top:18px;font-size:18px;color:var(--soft);font-weight:500}
+.talk{display:grid;gap:14px;max-width:500px}
+.bubble{
+  max-width:86%;padding:14px 20px;border-radius:24px;font-size:18px;line-height:1.6;font-weight:500;
+  background:#fff;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--ink);
+}
+.bubble-row{display:flex;align-items:flex-end;gap:10px}
+.face{position:relative;flex:none;width:40px;height:40px;border-radius:50%;background:var(--green)}
+.face::before,.face::after{content:"";position:absolute;top:36%;width:11%;height:15%;border-radius:50%;background:#33241b}
+.face::before{left:38%}.face::after{left:55%}
+.bubble-me{justify-self:end;background:var(--coral);color:#fff;box-shadow:none;font-weight:700}
+
+/* ── 三個步驟 ── */
+.eyebrow{font-size:14px;font-weight:700;letter-spacing:.18em;color:var(--coral)}
+.how{padding:48px 0 24px}
+.step{display:grid;gap:30px;align-items:center;padding:36px 0 44px}
+.num{
+  display:grid;place-items:center;width:46px;height:46px;border-radius:50%;
+  background:var(--coral);color:#fff;font-size:21px;font-weight:900;line-height:1;
+}
+.step:nth-of-type(2) .num{background:var(--green)}
+.step:nth-of-type(3) .num{background:var(--deep)}
+.step h3{margin-top:18px;font-size:clamp(26px,6.6vw,36px)}
+.step p{margin-top:14px;font-size:18px;color:var(--soft);font-weight:500}
+.step .aside{margin-top:14px;font-size:15.5px;color:var(--soft);font-weight:400}
+.shot{
+  width:100%;max-width:372px;margin:0 auto;border:7px solid var(--deep);border-radius:38px;
+  overflow:hidden;background:var(--bg);box-shadow:0 9px 0 var(--deep-lip);
+}
+.shot-today{display:grid;gap:6px;padding:14px 0 10px}
+.shot-chat{background:#f9f5ed}
+.meet{display:grid;gap:22px;justify-items:center}
+.meet .sync-hero{--d:80px}
+
+/* ── 樹洞 ── */
+.hollow{
+  margin:56px 12px 0;padding:56px 0 60px;border-radius:40px;
+  background:var(--deep);color:var(--cream);box-shadow:0 10px 0 var(--deep-lip);
+}
+.hollow-grid{display:grid;gap:40px;align-items:center}
+.hollow .eyebrow{color:var(--yellow)}
+.hollow h2{margin-top:14px;color:#fff;font-size:clamp(28px,7.4vw,42px)}
+.hollow p{margin-top:18px;font-size:18px;font-weight:500;color:var(--cream)}
+.wants{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 0;padding:0;list-style:none}
+.wants li{padding:7px 15px;border-radius:999px;background:rgba(255,255,255,.1);font-size:15.5px;font-weight:700;color:#fff}
+.hollow .aside{margin-top:22px;font-size:15.5px;font-weight:400;color:#d9c7b3}
+.shot-rant{border-color:var(--cream);background:#fff;box-shadow:0 9px 0 #cdb9a2}
+
+/* ── 安心 ── */
+.safe{padding:88px 0 40px}
+.safe h2{max-width:14em}
+.facts{display:grid;gap:26px;margin:40px 0 0;padding:0;list-style:none}
+.facts li{display:grid;grid-template-columns:96px 1fr;gap:18px;align-items:center}
+.facts b{font-size:72px;font-weight:900;line-height:1;color:var(--coral);letter-spacing:-.03em}
+.facts li:nth-child(2) b{color:var(--green)}
+.facts li:nth-child(3) b{color:var(--deep)}
+.facts strong{display:block;font-size:19px;font-weight:700;color:var(--title);line-height:1.5}
+.facts span{display:block;margin-top:4px;font-size:15.5px;color:var(--soft);line-height:1.7}
+.also{display:grid;gap:12px;margin:44px 0 0;padding:28px 0 0;list-style:none;border-top:2px solid var(--line)}
+.also li{position:relative;padding-left:24px;font-size:17.5px;font-weight:500;line-height:1.7}
+.also li::before{content:"";position:absolute;left:0;top:.72em;width:10px;height:10px;border-radius:50%;background:var(--green)}
+.also li:nth-child(2n)::before{background:var(--coral)}
+
+/* ── 結尾 ── */
+.end{position:relative;isolation:isolate;overflow:hidden;padding:72px 0 88px;text-align:center}
+.end .blob-d{width:min(90vw,620px);left:50%;top:60px;margin-left:calc(min(90vw,620px)/-2);background:#fbe8dd}
+.end svg{width:112px;height:auto;margin:0 auto 26px;display:block}
+.end .cta{margin:32px auto 0}
+.end .cta-note{margin-top:16px}
+
+/* ── 頁尾 ── */
+footer{padding:36px 0 56px;border-top:2px solid var(--line);font-size:14.5px;color:var(--soft);line-height:1.9}
+.foot-links{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 18px;padding:0;list-style:none}
+.foot-links a{font-weight:700;color:var(--title);text-decoration:none}
+.foot-links a:hover{text-decoration:underline;text-decoration-color:var(--coral);text-decoration-thickness:2px;text-underline-offset:4px}
+footer p+p{margin-top:8px}
+
+/* ── 滑到才出現（沒有 JS 時全部直接顯示）── */
+.js .reveal{opacity:0;transform:translateY(16px);transition:opacity .5s ease-out,transform .5s ease-out}
+.js .reveal.in{opacity:1;transform:none}
+.js .talk .reveal:nth-child(2){transition-delay:.45s}
+
+@media (min-width:900px){
+  body{font-size:18px}
+  .wrap{padding:0 40px}
+  .top{padding-block:30px}
+  .brand{font-size:24px}
+  .brand svg{width:54px}
+  .hero-grid{grid-template-columns:1.25fr .75fr;align-items:center;gap:40px;padding-block:64px 120px}
+  .hero-art{order:2;padding:0}
+  .hero .sync-hero{--d:150px}
+  h1{font-size:clamp(58px,5.6vw,80px)}
+  .lead{margin-top:26px;font-size:23px}
+  .cta{margin-top:40px}
+  .idea{padding:104px 0 56px}
+  .idea-grid{grid-template-columns:1fr 1fr;gap:72px;align-items:center}
+  .idea p{font-size:21px}
+  .bubble{font-size:20px;padding:16px 24px}
+  .how{padding:64px 0 40px}
+  .step{grid-template-columns:1fr 1fr;gap:80px;padding:56px 0 72px}
+  .step:nth-of-type(2) .step-text{order:2}
+  .step p{font-size:20px}
+  .step .aside,.hollow .aside{font-size:16.5px}
+  .shot{max-width:392px}
+  .step:nth-of-type(1) .shot{transform:rotate(1.6deg)}
+  .step:nth-of-type(2) .shot{transform:rotate(-1.6deg)}
+  .meet .sync-hero{--d:96px}
+  .hollow{margin:96px 28px 0;padding:96px 0 104px;border-radius:56px}
+  .hollow-grid{grid-template-columns:1fr 1fr;gap:80px}
+  .hollow p{font-size:20px}
+  .wants li{font-size:16.5px}
+  .shot-rant{transform:rotate(1.4deg)}
+  .safe{padding:136px 0 64px}
+  .facts{grid-template-columns:repeat(3,1fr);gap:48px;margin-top:56px}
+  .facts li{grid-template-columns:1fr;gap:14px;align-items:start}
+  .facts b{font-size:104px}
+  .facts strong{font-size:21px}
+  .facts span{font-size:16.5px}
+  .also{grid-template-columns:repeat(3,1fr);gap:24px 48px;margin-top:64px;padding-top:36px}
+  .end{padding:120px 0 136px}
+  .end svg{width:140px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .sync-hero,.sync-hero *,.keycap,.keycap i{animation:none!important;transition:none!important}
+  .js .reveal{opacity:1;transform:none;transition:none}
+}
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="./" aria-label="同頻 Today">
+    <svg viewBox="12 28 76 44" aria-hidden="true"><circle cx="34" cy="50" r="22" fill="#c9502f"/><circle cx="66" cy="50" r="22" fill="#3f7d5e"/><path d="M50 34.9A22 22 0 0 0 50 65.1A22 22 0 0 0 50 34.9z" fill="#3e1d0a"/><g fill="#33241b"><ellipse cx="31" cy="47" rx="2.4" ry="3.2"/><ellipse cx="39" cy="47" rx="2.4" ry="3.2"/><ellipse cx="61" cy="47" rx="2.4" ry="3.2"/><ellipse cx="69" cy="47" rx="2.4" ry="3.2"/></g></svg>
+    <span>同頻 <em>Today</em></span>
+  </a>
+  <span class="status">Android 即將上架</span>
+</header>
+
+<main>
+
+<section class="hero">
+  <span class="blob blob-a"></span><span class="blob blob-b"></span><span class="blob blob-c"></span>
+  <div class="wrap hero-grid">
+    <div class="hero-art">
+      <div class="sync-hero" aria-hidden="true">
+        <span class="sync-diamond"></span>
+        <span class="sync-dot sync-dot-me"><span class="sync-bob"><span class="sync-ball"><i></i><i></i></span></span></span>
+        <span class="sync-dot sync-dot-you"><span class="sync-bob"><span class="sync-ball"><i></i><i></i></span></span></span>
+      </div>
+    </div>
+    <div class="hero-text">
+      <h1>今天，<br>也找個<span class="nb">懂你的人</span></h1>
+      <p class="lead">從今天發生的一件事開始<br>不滑照片，不急著配對</p>
+      <div class="cta">
+        <a class="keycap" href="mailto:tongpintoday@gmail.com?subject=%E6%83%B3%E5%85%88%E8%A9%A6%E7%94%A8%E5%90%8C%E9%A0%BB%20Today&amp;body=%E6%88%91%E6%83%B3%E5%85%88%E8%A9%A6%E7%94%A8%E5%90%8C%E9%A0%BB%20Today%EF%BC%8C%E9%96%8B%E6%94%BE%E6%B8%AC%E8%A9%A6%E6%99%82%E8%AB%8B%E7%94%A8%E9%80%99%E5%80%8B%E4%BF%A1%E7%AE%B1%E9%80%9A%E7%9F%A5%E6%88%91">我想先試用<i aria-hidden="true"></i></a>
+        <p class="cta-note">還沒開放下載。寫信到 <a href="mailto:tongpintoday@gmail.com">tongpintoday@gmail.com</a><br>開放測試時我們會通知你</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="idea">
+  <div class="wrap idea-grid">
+    <div>
+      <h2>很多時候，<br>我們要的<span class="nb">不是建議</span></h2>
+      <p>只是有人回一句「我今天也是這樣」<br>人和人的連結，常常不是從外表開始</p>
+    </div>
+    <div class="talk" aria-hidden="true">
+      <div class="bubble-row reveal"><span class="face"></span><span class="bubble">加班到九點，<br>走出公司才發現外面在下雨</span></div>
+      <span class="bubble bubble-me reveal">我今天也是這樣</span>
+    </div>
+  </div>
+</section>
+
+<section class="how" id="how">
+  <div class="wrap">
+    <p class="eyebrow">怎麼開始</p>
+
+    <div class="step">
+      <div class="step-text">
+        <span class="num" aria-hidden="true">1</span>
+        <h3>先說說今天</h3>
+        <p>選一個今天的感覺，寫一段話就好<br>不用寫成日記</p>
+      </div>
+      <div class="shot shot-today">
+        <img src="assets/landing/today-moods.webp" width="900" height="516" alt="今日頁的四張心情卡：有點累、有點委屈、想找人說說、今天還不錯">
+        <img src="assets/landing/today-write.webp" width="900" height="633" loading="lazy" alt="寫給今天的一小段話：加班到九點，走出公司才發現外面在下雨">
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-text">
+        <span class="num" aria-hidden="true">2</span>
+        <h3>每一張卡都會告訴你，<span class="nb">為什麼是這個人</span></h3>
+        <p>依照你今天寫的事和心情<br>推薦今天有共鳴的人，不用一直滑</p>
+        <p class="aside">今天沒有共鳴的人，三十天後可能會再遇到<br>因為每個人的今天都會變</p>
+      </div>
+      <div class="shot">
+        <img src="assets/landing/match.webp" width="900" height="1293" loading="lazy" alt="配對卡：寫著「你們今天都遇到工作壓力相關的事情，也都適合從理解開始」，以及對方今天想說的話">
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-text">
+        <span class="num" aria-hidden="true">3</span>
+        <h3>兩邊都點頭，<span class="nb">才開始聊</span></h3>
+        <p>你想聊，他也想聊，聊天室才會打開<br>沒有單方面的訊息轟炸</p>
+      </div>
+      <div class="meet">
+        <div class="sync-hero" data-merge aria-hidden="true">
+          <span class="sync-diamond"></span>
+          <span class="sync-dot sync-dot-me"><span class="sync-bob"><span class="sync-ball"><i></i><i></i></span></span></span>
+          <span class="sync-dot sync-dot-you"><span class="sync-bob"><span class="sync-ball"><i></i><i></i></span></span></span>
+          <span class="sync-spark" style="--deg:20deg"></span><span class="sync-spark" style="--deg:80deg"></span><span class="sync-spark" style="--deg:140deg"></span><span class="sync-spark" style="--deg:200deg"></span><span class="sync-spark" style="--deg:260deg"></span><span class="sync-spark" style="--deg:320deg"></span>
+        </div>
+        <div class="shot shot-chat">
+          <img src="assets/landing/chat.webp" width="900" height="700" loading="lazy" alt="聊天室：頂端有一行安全提醒，下面是兩個人聊今天加班的對話">
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="hollow">
+  <div class="wrap hollow-grid">
+    <div>
+      <p class="eyebrow">樹洞</p>
+      <h2>有些日子不想認識誰，<br>只想找個地方<span class="nb">把話放著</span></h2>
+      <p>用匿名暱稱寫下來<br>也可以先說好，你要哪一種回應</p>
+      <ul class="wants">
+        <li>只是想說</li><li>想被安慰</li><li>想聽建議</li><li>想一起抱怨</li><li>想轉移注意力</li><li>想找同類</li>
+      </ul>
+      <p class="aside">說不出口的時候，用說的也可以</p>
+    </div>
+    <div class="shot shot-rant">
+      <img src="assets/landing/rant.webp" width="900" height="1053" loading="lazy" alt="樹洞的一篇匿名貼文，標著「只是想說」，下面有幾則回應">
+    </div>
+  </div>
+</section>
+
+<section class="safe">
+  <div class="wrap">
+    <h2>慢一點，<span class="nb">也安心一點</span></h2>
+    <ul class="facts">
+      <li><b>0</b><div><strong>個定位座標離開你的手機</strong><span>位置只顯示到縣市</span></div></li>
+      <li><b>18</b><div><strong>歲以上才能註冊</strong><span>也不要求真名</span></div></li>
+      <li><b>4</b><div><strong>類內容會提醒你留意</strong><span>聯絡方式、金錢、地址、個資</span></div></li>
+    </ul>
+    <ul class="also">
+      <li>談到約見面時<br>會跳出安全提醒</li>
+      <li>不舒服的時候<br>可以封鎖、檢舉或退出對話</li>
+      <li>發文前會先檢查<br>有沒有不小心寫出個資</li>
+    </ul>
+  </div>
+</section>
+
+<section class="end">
+  <span class="blob blob-d"></span>
+  <div class="wrap">
+    <svg viewBox="12 28 76 44" aria-hidden="true"><circle cx="34" cy="50" r="22" fill="#c9502f"/><circle cx="66" cy="50" r="22" fill="#3f7d5e"/><path d="M50 34.9A22 22 0 0 0 50 65.1A22 22 0 0 0 50 34.9z" fill="#3e1d0a"/><g fill="#33241b"><ellipse cx="31" cy="47" rx="2.4" ry="3.2"/><ellipse cx="39" cy="47" rx="2.4" ry="3.2"/><ellipse cx="61" cy="47" rx="2.4" ry="3.2"/><ellipse cx="69" cy="47" rx="2.4" ry="3.2"/></g></svg>
+    <h2>慢一點沒關係<br>今天的事，慢慢說</h2>
+    <div class="cta">
+      <a class="keycap" href="mailto:tongpintoday@gmail.com?subject=%E6%83%B3%E5%85%88%E8%A9%A6%E7%94%A8%E5%90%8C%E9%A0%BB%20Today&amp;body=%E6%88%91%E6%83%B3%E5%85%88%E8%A9%A6%E7%94%A8%E5%90%8C%E9%A0%BB%20Today%EF%BC%8C%E9%96%8B%E6%94%BE%E6%B8%AC%E8%A9%A6%E6%99%82%E8%AB%8B%E7%94%A8%E9%80%99%E5%80%8B%E4%BF%A1%E7%AE%B1%E9%80%9A%E7%9F%A5%E6%88%91">我想先試用<i aria-hidden="true"></i></a>
+      <p class="cta-note">Android 即將上架，目前免費<br>台灣，18 歲以上</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <ul class="foot-links">
+      <li><a href="legal/privacy.html">隱私權政策</a></li>
+      <li><a href="legal/terms.html">服務條款</a></li>
+      <li><a href="legal/account-deletion.html">刪除帳號說明</a></li>
+      <li><a href="mailto:tongpintoday@gmail.com">tongpintoday@gmail.com</a></li>
+    </ul>
+    <p>同頻 Today 不是心理諮商或醫療服務。如果你現在很難受，可以撥衛福部安心專線 1925 或生命線 1995</p>
+    <p>畫面中的人名與內容都是示意，不是真實使用者</p>
+    <p>© 2026 同頻 Today</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement
+  if (!('IntersectionObserver' in window)) return
+  root.classList.add('js')
+
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return
+      e.target.classList.add('in')
+      io.unobserve(e.target)
+    })
+  }, { threshold: 0.4 })
+  document.querySelectorAll('.reveal').forEach(function (el) { io.observe(el) })
+
+  // 兩顆圓平常各自上下浮，合成愛心前要先回到同一條線上：
+  // 先接住此刻飄到的位置，再滑回正中，跟 App 的 SyncHero 同一個做法
+  var hero = document.querySelector('.sync-hero[data-merge]')
+  if (!hero) return
+  var meet = new IntersectionObserver(function (entries) {
+    if (!entries[0].isIntersecting) return
+    meet.disconnect()
+    setTimeout(function () {
+      hero.querySelectorAll('.sync-bob').forEach(function (el) {
+        var now = getComputedStyle(el).transform
+        el.style.animation = 'none'
+        el.style.transform = now
+        void el.offsetWidth
+        el.style.transition = 'transform .3s'
+        el.style.transform = 'none'
+      })
+      hero.classList.add('is-merged')
+    }, 400)
+  }, { threshold: 0.9 })
+  meet.observe(hero)
+})()
+</script>
+</body>
+</html>
