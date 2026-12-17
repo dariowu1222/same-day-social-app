@@ -668,6 +668,12 @@ public sealed class MatchService
     {
         /// <summary>多久沒出現：0 一週內、1 一個月內、2 更久或沒有紀錄（見 RecencyTier）。</summary>
         public int Tier { get; init; }
+
+        /// <summary>
+        /// 兩則今日都逐字出現的詞（見 SharedWordLexicon）。只影響卡片上的文字，
+        /// 不進分數——排序先不動，等看過實際配出來的樣子再決定要不要加權。
+        /// </summary>
+        public List<string> SharedWords { get; init; } = [];
     }
 
     /// <summary>
@@ -810,7 +816,11 @@ public sealed class MatchService
             .Select(candidate =>
             {
                 latestEntries.TryGetValue(candidate.Id, out var entry);
-                return ScoreCandidate(mine, candidate, entry) with { Tier = RecencyTier(candidate, entry, now) };
+                return ScoreCandidate(mine, candidate, entry) with
+                {
+                    Tier = RecencyTier(candidate, entry, now),
+                    SharedWords = SharedWordLexicon.Find(current?.Content, entry?.Content),
+                };
             }))
             .ToList();
     }
@@ -887,12 +897,14 @@ public sealed class MatchService
                 candidate.Score,
                 candidate.Type,
                 candidate.SharedTags,
-                BuildReason(current, candidate.Type),
-                BuildIcebreaker(current, candidate.Type),
+                BuildReason(current, candidate.Type, candidate.SharedWords),
+                BuildIcebreaker(current, candidate.Type, candidate.SharedWords),
                 // 對方有發今日就把內容放上卡片，沒發就留空字串。
                 // 卡片其餘欄位（照片、自我介紹、興趣、個性）全部來自個人資料，
                 // 所以少了今日不會開天窗，只是少一段當天的話。
-                candidate.Entry == null ? string.Empty : Summarize(candidate.Entry.Content),
+                candidate.Entry == null
+                    ? string.Empty
+                    : SharedWordLexicon.Summarize(candidate.Entry.Content, candidate.SharedWords),
                 AgeOf(user?.Birthday),
                 user?.LocationArea,
                 user?.Bio,
@@ -902,7 +914,8 @@ public sealed class MatchService
                 user?.Birthday is { } birthday ? AgeRules.ZodiacOf(birthday) : null,
                 user?.PersonalityTags ?? [],
                 user?.AppearanceTags ?? [],
-                user?.Relationship));
+                user?.Relationship,
+                candidate.SharedWords));
         }
 
         return responses;
@@ -991,8 +1004,8 @@ public sealed class MatchService
             MatchScore = candidate.Score,
             MatchType = candidate.Type,
             SharedTags = candidate.SharedTags,
-            Reason = BuildReason(current, candidate.Type),
-            Icebreaker = BuildIcebreaker(current, candidate.Type)
+            Reason = BuildReason(current, candidate.Type, candidate.SharedWords),
+            Icebreaker = BuildIcebreaker(current, candidate.Type, candidate.SharedWords)
         };
     }
 
@@ -1119,8 +1132,13 @@ public sealed class MatchService
         EventLabels.TryGetValue(type, out var label) ? label : type.ToString();
 
     // BuildReason／BuildIcebreaker 開成 internal 是為了讓測試能把每一種組合掃過一遍。
-    internal static string BuildReason(TodayEntry? current, MatchType type)
+    //
+    // sharedWords 有東西時優先：兩個人真的都寫到同一個詞，比任何照類型選的句子都具體。
+    // 這裡以外的每一句都不能出現「」——前端靠那對括號認出要標記的詞。
+    internal static string BuildReason(TodayEntry? current, MatchType type, IReadOnlyList<string>? sharedWords = null)
     {
+        if (sharedWords is { Count: > 0 }) return SharedWordLexicon.Reason(sharedWords);
+
         return type switch
         {
             // SAME_EVENT 只有在雙方都發過今日時才算得出來，所以這裡 current 必定不為 null；
@@ -1136,8 +1154,12 @@ public sealed class MatchService
         };
     }
 
-    internal static string BuildIcebreaker(TodayEntry? current, MatchType type)
+    internal static string BuildIcebreaker(TodayEntry? current, MatchType type, IReadOnlyList<string>? sharedWords = null)
     {
+        // 共同的詞有配問題就用它。原本的句子是照事件類型猜的，
+        // 會問出兩個人都沒寫到的事（「卻被誤會的感覺嗎」）。
+        if (SharedWordLexicon.QuestionFor(sharedWords) is { } question) return question;
+
         return type switch
         {
             MatchType.SAME_EVENT when current?.EventType == EventType.WORK_STRESS => "你今天也是那種明明很努力，卻被誤會的感覺嗎？",
@@ -1150,11 +1172,6 @@ public sealed class MatchService
             // 所以不能提任何特定功能——以前這句邀對方「一起完成一個小任務」，任務已經下架。
             _ => "今天有沒有哪件小事，是你想找人說說的？"
         };
-    }
-
-    private static string Summarize(string content)
-    {
-        return content.Length <= 42 ? content : $"{content[..42]}...";
     }
 
     private static List<MatchResponse> ApplyDisplayScore(List<MatchResponse> matches)
@@ -1197,7 +1214,10 @@ public sealed record MatchResponse(
     // 既有的具名與位置呼叫都不受影響。
     List<string>? PersonalityTags = null,
     List<string>? AppearanceTags = null,
-    string? Relationship = null);
+    string? Relationship = null,
+    // 兩則今日都逐字出現的詞。Reason 裡已經用「」寫出來了，這一欄是讓前端
+    // 不必去拆句子就知道要標哪幾個詞（理由、對方那段話、破冰問題三個地方都會標）。
+    List<string>? SharedWords = null);
 
 /// <summary>
 /// 右滑的結果。IsMutual 為 true 時代表兩邊都按了同頻，ChatRoomId 是自動
