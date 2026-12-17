@@ -14,6 +14,7 @@ import type { MatchResult, PartnerQuota } from './types'
 import AgeRangeSlider, { AGE_FLOOR, AGE_CEIL } from '../../shared/ui/AgeRangeSlider'
 import SyncHero from '../../shared/ui/SyncHero'
 import { fallbackPortrait, isFallbackPortrait } from '../../shared/ui/avatarFallback'
+import { markWords, reasonWithMarks, summaryForCollapsed } from './sharedWords'
 
 type EnrichedMatch = Omit<MatchResult, 'photos' | 'interests' | 'personalityTags' | 'appearanceTags'> & {
   photos: string[]
@@ -269,7 +270,7 @@ function SwipeCard({
 
         <div className="swipe-resonance-strip">
           <span className="swipe-resonance-dot" />
-          <span>{match.reason}</span>
+          <span>{reasonWithMarks(match.reason, match.sharedWords)}</span>
         </div>
 
         {/* 沒發過今日的人也會進牌堆，這時 todaySummary 是空字串——
@@ -278,7 +279,10 @@ function SwipeCard({
           <>
             <p className="swipe-today-label">今天想說的話</p>
             <p className={`swipe-today-text${showProfile ? '' : ' clamped'}`}>
-              「{match.todaySummary}」
+              「{markWords(
+                showProfile ? match.todaySummary : summaryForCollapsed(match.todaySummary, match.sharedWords),
+                match.sharedWords,
+              )}」
             </p>
           </>
         )}
@@ -336,7 +340,7 @@ function SwipeCard({
 
             <div className="profile-sheet-icebreaker">
               <p className="swipe-today-label">破冰問題</p>
-              <p className="profile-sheet-icebreaker-text">「{match.icebreaker}」</p>
+              <p className="profile-sheet-icebreaker-text">「{markWords(match.icebreaker, match.sharedWords)}」</p>
             </div>
 
             <div className="swipe-profile-actions">
