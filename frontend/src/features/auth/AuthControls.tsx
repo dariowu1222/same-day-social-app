@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { CalendarDays, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, UserRound } from 'lucide-react'
 import { getLegalContent, type LegalDoc } from './legalDocuments'
 import BrandMark from '../../shared/ui/BrandMark'
+import { useEscapeKey } from '../../shared/hooks/useEscapeKey'
 
 // 登入 / 註冊 / 忘記密碼三個畫面共用的展示元件，與 LoginPage 的狀態邏輯分離。
 
@@ -194,6 +195,7 @@ export function AuthNotice({ message, error }: { message: string; error: string 
 }
 
 export function LegalModal({ type, onClose }: { type: LegalDoc; onClose: () => void }) {
+  useEscapeKey(true, onClose)
   const doc = getLegalContent(type)
 
   return (

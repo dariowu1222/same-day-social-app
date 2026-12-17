@@ -13,16 +13,21 @@
 
 @media (min-width: 1024px) {
   :root {
-    --desk-rail: 264px;   /* 左側導覽寬 */
-    --desk-read: 720px;   /* 文字內容的可讀寬度 */
-    --desk-aside: 288px;  /* 右側輔助欄 */
-    --desk-max: 1240px;   /* 整體最大寬 */
+    --desk-rail: 264px;   /* 左側導覽寬（1024–1279 是 232，見檔尾） */
+    --desk-gap: 24px;     /* 主欄與側欄、清單與內容之間 */
+    --desk-pad-x: 40px;   /* 內容區左右至少留白 */
+    --desk-aside: 300px;  /* 樹洞側欄 */
+    --desk-list: 360px;   /* 聊天、設定的左清單 */
+    /* 頁面版型（UI 電腦版規格 2.3）：A 閱讀欄 680、B 主欄 720＋側欄、C 雙欄、D 各頁特例 */
+    --page-max: 680px;
   }
 
-  /* ── 外框：置中窄欄 → 「導覽 ＋ 內容」兩欄 ── */
+  /* ── 外框：滿版，導覽貼齊左緣、內容區填滿右邊 ──
+     以前最寬 1240 並置中，1920 寬時導覽浮在畫面中間、夜間左邊露出一條黑邊（規格問題 2）。 */
   .app-shell {
     width: 100%;
-    max-width: var(--desk-max);
+    max-width: none;
+    margin: 0;
     display: grid;
     grid-template-columns: var(--desk-rail) minmax(0, 1fr);
     align-items: start;
@@ -31,85 +36,109 @@
     padding: 0;
   }
 
-  /* 路由渲染出的頁面落在第二欄 */
-  .app-shell > .page {
+  /* 路由渲染出的頁面落在第二欄，在內容區裡水平置中，最大寬看頁面類型（--page-max） */
+  .app-shell > .page,
+  .app-shell > .detail-page {
     grid-column: 2;
+    grid-row: 1;
     min-width: 0;
     /* 沒有這行，頁面在 grid 欄位裡會縮成內容寬度，max-width 根本用不到 */
     width: 100%;
-    max-width: var(--desk-read);
+    max-width: calc(var(--page-max) + var(--desk-pad-x) * 2);
     margin: 0 auto;
-    padding: 40px 40px 64px;
+    padding: 40px var(--desk-pad-x) 64px;
   }
 
-  /* ── 導覽：底部橫條 → 左側直欄 ── */
+  /* ── 導覽：底部橫條 → 左側直欄，整欄淡底色、不用細線（規格第 3 節） ── */
   .bottom-nav {
     position: sticky;
     top: 0;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
     grid-column: 1;
     grid-row: 1;
-    /* 手機版是 width: min(100%, 520px)，這裡要填滿整個導覽欄，
-       用 auto 會縮成內容寬度、右邊界對不齊內容區 */
+    /* 手機版是 width: min(100%, 520px)，這裡要填滿整個導覽欄 */
     width: 100%;
     max-width: none;
     height: 100vh;
+    margin: 0;
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    gap: 4px;
-    padding: 32px 16px;
-    border-top: none;
-    border-right: 0.5px solid #e8e0d4;
+    gap: 6px;
+    padding: 32px 16px 24px;
+    background: #f4eee6;
+    border: none;
   }
 
-  /* 手機是「圖示上、文字下」；桌面改成橫向一列 */
-  .bottom-nav .bn-tab {
+  /* 分頁一列一個：圖示在左、文字在右。手機的「圖示上、文字下」包在 .bn-capsule 裡，
+     以前只把外層改成橫排，裡面那層還是直排，才會擠成一團（規格問題 1）。 */
+  .bottom-nav .bn-tab,
+  .bottom-nav .bn-tab.active,
+  .bottom-nav .nav-rant.active {
+    width: 100%;
+    padding: 0;
+    background: transparent;
+    border-radius: 14px;
+  }
+
+  .bottom-nav .bn-tab .bn-capsule {
     flex-direction: row;
     justify-content: flex-start;
-    gap: 16px;
+    gap: 14px;
     width: 100%;
-    padding: 15px 18px;
-    border-radius: 12px;
-  }
-
-  /* 手機版圖示為了省空間偏小，桌面放大到與文字相稱 */
-  .bottom-nav .bn-icon svg {
-    width: 24px;
-    height: 24px;
-  }
-
-  /* 選中態從內層膠囊移到整列，膠囊本身讓位 */
-  .bottom-nav .bn-tab .bn-capsule {
+    padding: 13px 16px;
+    border-radius: 14px;
+    color: #8a7a6a;
     background: transparent;
-    padding: 0;
   }
 
-  .bottom-nav .bn-tab.active {
+  /* 圖示外框拆掉，讓未讀紅點可以排到文字右邊，不壓在圖示上 */
+  .bottom-nav .bn-icon { display: contents; }
+  .bottom-nav .bn-icon svg { width: 24px; height: 24px; flex: none; }
+  .bottom-nav .bn-label { order: 1; font-size: 15px; font-weight: 500; line-height: 1.2; }
+  .bottom-nav .bn-badge {
+    order: 2;
+    position: static;
+    margin-left: -6px;
+    border: none;
+    min-width: 18px;
+    height: 18px;
+    line-height: 18px;
+    font-size: 11px;
+  }
+
+  /* 選中：整列膠囊加 3px 實色陰影，跟厚按鈕同一種厚度 */
+  .bottom-nav .bn-tab.active .bn-capsule {
     background: #fce8e0;
     color: #c8785a;
+    box-shadow: 0 3px 0 #f0cdbf;
   }
-
-  .bottom-nav .bn-tab.active .bn-capsule {
-    background: transparent;
-    color: #c8785a;
-  }
-
-  .bottom-nav .bn-label { font-size: 15.5px; font-weight: 500; }
+  .bottom-nav .bn-tab.active .bn-label { font-weight: 700; }
+  .bottom-nav .bn-tab.active .bn-icon { transform: none; }
+  .bottom-nav .bn-tab:hover:not(.active) .bn-capsule { background: #efe7dc; }
+  /* 鍵盤聚焦：看得出現在停在哪一格（品管 2026-12-01）。只用 :focus-visible，滑鼠點擊不會出現 */
+  .bottom-nav .bn-tab:focus-visible { outline: none; }
+  .bottom-nav .bn-tab:focus-visible .bn-capsule { box-shadow: 0 0 0 2.5px #c8785a; }
+  .bottom-nav .bn-tab.active:focus-visible .bn-capsule { box-shadow: 0 3px 0 #f0cdbf, 0 0 0 2.5px #c8785a; }
+  [data-theme="dark"] .bottom-nav .bn-tab:focus-visible .bn-capsule { box-shadow: 0 0 0 2.5px #8fe0a8; }
+  [data-theme="dark"] .bottom-nav .bn-tab.active:focus-visible .bn-capsule { box-shadow: 0 3px 0 rgba(76, 175, 125, 0.35), 0 0 0 2.5px #8fe0a8; }
+  .bottom-nav .nav-user-logout:focus-visible { outline: 2.5px solid #c8785a; outline-offset: 1px; }
 
   /* ── 品牌區與使用者區 ──
-     這兩塊只在桌面由 BottomNav 渲染（useIsDesktop），
-     手機版連 DOM 都沒有，因此不需要任何隱藏規則。 */
+     這兩塊只在桌面由 BottomNav 渲染（useIsDesktop），手機版連 DOM 都沒有。
+     上下用留白分隔，不用細線。 */
   .bottom-nav .nav-brand {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 4px 18px 22px;
-    margin-bottom: 6px;
-    border-bottom: 1px solid #ece3d6;
+    padding: 4px 16px 20px;
+    margin-bottom: 4px;
   }
 
-  /* 方塊裡是 BrandMark（互看的兩顆圓），跟歡迎頁、登入頁、App 圖示同一個。
-     以前這裡是一個「同」字。 */
+  /* 方塊裡是 BrandMark（互看的兩顆圓），跟歡迎頁、登入頁、App 圖示同一個 */
   .bottom-nav .nav-brand-mark {
     width: 36px;
     height: 36px;
@@ -139,8 +168,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 16px 14px 4px;
-    border-top: 1px solid #ece3d6;
+    padding: 20px 14px 0;
   }
 
   .bottom-nav .nav-user-avatar {
@@ -179,15 +207,28 @@
     cursor: pointer;
   }
 
-  .bottom-nav .nav-user-logout:hover { background: #f2ebe2; color: #c8785a; }
+  .bottom-nav .nav-user-logout:hover { background: #ebe2d6; color: #c8785a; }
 
-  [data-theme="dark"] .bottom-nav .nav-brand,
-  [data-theme="dark"] .bottom-nav .nav-user {
-    border-color: rgba(80, 160, 60, 0.15);
+  /* 夜間：導覽底色跟 .set-card 夜間同色系 */
+  [data-theme="dark"] .bottom-nav {
+    background: rgba(22, 40, 32, 0.9);
+    border: none;
   }
-
+  [data-theme="dark"] .bottom-nav .bn-tab,
+  [data-theme="dark"] .bottom-nav .bn-tab.active,
+  [data-theme="dark"] .bottom-nav .nav-today.active { background: transparent; }
+  [data-theme="dark"] .bottom-nav .nav-today.active::before { display: none; }
+  [data-theme="dark"] .bottom-nav .bn-tab .bn-capsule { color: #7fa88c; }
+  [data-theme="dark"] .bottom-nav .bn-tab.active .bn-capsule {
+    background: rgba(76, 175, 125, 0.2);
+    color: #8fe0a8;
+    box-shadow: 0 3px 0 rgba(76, 175, 125, 0.35);
+  }
+  [data-theme="dark"] .bottom-nav .bn-tab:hover:not(.active) .bn-capsule { background: rgba(100, 200, 80, 0.08); }
+  [data-theme="dark"] .bottom-nav .nav-brand-mark { background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1.5px rgba(100, 200, 80, 0.15); }
   [data-theme="dark"] .bottom-nav .nav-brand-text { color: rgba(200, 245, 180, 0.9); }
   [data-theme="dark"] .bottom-nav .nav-user-name { color: rgba(200, 245, 180, 0.7); }
+  [data-theme="dark"] .bottom-nav .nav-user-logout:hover { background: rgba(100, 200, 80, 0.08); }
 
   /* ══ 今日 ══
      手機必須捲動才能走完「選心情 → 寫一段話 → 送出」；
@@ -196,7 +237,7 @@
      尺度也整體上調一級：桌面的字級與留白該比手機大 40-60%，
      只放大 15% 會看起來像被拉大的手機截圖。 */
   .app-shell > .page.today-page {
-    max-width: 940px;
+    --page-max: 940px;
     /* 內容量固定且不多，用上下 margin 把整塊往畫面中間帶，
        讓版面有重心。不能用 align-content: center——那會連帶把
        卡片本身撐高，反而更空。 */
@@ -210,8 +251,11 @@
     align-self: start;
   }
 
+  /* 字級維持手機字級表（UI 電腦版規格 4.1）：份量靠留白與厚度，不靠字大 */
+  .today-page .today-header h1 { font-size: 20px; font-weight: 800; }
   .today-page .today-intro-headline {
-    font-size: 34px;
+    font-size: 20px;
+    font-weight: 800;
     line-height: 1.4;
   }
 
@@ -243,8 +287,8 @@
   }
 
   .today-page .mood-face { width: 46px; height: 46px; }
-  .today-page .quick-entry-title { font-size: 17px; }
-  .today-page .quick-entry-sub { font-size: 13.5px; }
+  .today-page .quick-entry-title { font-size: 15px; font-weight: 700; }
+  .today-page .quick-entry-sub { font-size: 13px; }
 
   .today-page .today-note-field {
     grid-area: note;
@@ -255,7 +299,7 @@
   .today-page .today-note-field textarea {
     flex: 1;
     min-height: 232px;
-    font-size: 16px;
+    font-size: 14px;
     line-height: 1.8;
     padding: 16px 18px;
     border-radius: 16px;
@@ -263,7 +307,7 @@
 
   .today-page .today-submit-btn {
     grid-area: submit;
-    font-size: 16.5px;
+    font-size: 16px;
   }
 
   /* 桌面寬度夠，標題一行放得下，不需要手機那個斷行 */
@@ -275,30 +319,78 @@
     grid-row: 3;
   }
 
-  /* ── 樹洞：主列表 ＋ 右側搜尋常駐 ──
-     搜尋在手機上是一條要點進另一頁的入口列；桌面把它移到右欄常駐，
-     不必離開列表就能搜尋。 */
-  .app-shell > .page.rant-page {
-    max-width: calc(var(--desk-read) + var(--desk-aside) + 24px);
+  /* ── 樹洞列表與詳情：主欄 720 ＋ 側欄 300（UI 電腦版規格 4.3，類型 B） ──
+     側欄（RantSide）只在電腦版渲染：常駐「說說看」厚按鈕＋搜尋入口，固定在捲動位置。 */
+  .app-shell > .page.rant-page,
+  .app-shell > .detail-page {
+    --page-max: calc(720px + var(--desk-gap) + var(--desk-aside));
     display: grid;
-    grid-template-columns: minmax(0, var(--desk-read)) var(--desk-aside);
+    grid-template-columns: minmax(0, 720px) var(--desk-aside);
+    align-content: start;
+    column-gap: var(--desk-gap);
+  }
+
+  .app-shell > .page.rant-page {
     grid-template-areas:
       "title  side"
       "list   side";
-    align-content: start;
-    column-gap: 24px;
   }
-
   .rant-page .rant-board-title { grid-area: title; }
   .rant-page > .list { grid-area: list; min-width: 0; }
 
-  .rant-page .rant-search-entry-bar {
+  .rant-side {
     grid-area: side;
     position: sticky;
-    top: 28px;
+    top: 40px;
     align-self: start;
-    padding: 0;
+    display: grid;
+    gap: 14px;
   }
+  .rant-side .rant-search-entry-bar { position: static; padding: 0; background: none; }
+  .rant-side .rant-side-compose { width: 100%; }
+
+  /* 浮動「＋」在電腦版不出現，改用側欄的「說說看」（也解掉空列表時跑到最上面的問題） */
+  .rant-fab { display: none; }
+
+  /* 貼文圖片電腦版最高 420，從中間裁切；點圖照樣開全螢幕檢視（規格 8.2，問題 14） */
+  .post-gallery-item img,
+  .post-gallery-single .post-gallery-item img { max-height: 420px; object-fit: cover; }
+
+  /* ⋯ 選單的項目加 hover 底色 */
+  .action-menu-item:hover { background: #f4efe7; }
+  [data-theme="dark"] .action-menu-item:hover { background: rgba(100, 200, 80, 0.08); }
+
+  /* 詳情：手機是整頁一個捲動容器；電腦版讓頁面自然長高、由視窗捲動，側欄才能 sticky */
+  .app-shell > .detail-page {
+    height: auto;
+    grid-template-areas:
+      "top   side"
+      "main  side";
+  }
+  /* 詳情頂列改成設定頁同款（.me-header.is-sub）：圓形返回鍵＋「貼文」20／800，沒有細線；⋯ 選單維持右側（規格 8.2，問題 13） */
+  .detail-page > .detail-topbar {
+    grid-area: top;
+    padding: 0 0 12px;
+    background: transparent;
+    border-bottom: none;
+  }
+  .detail-page > .detail-topbar .detail-back-btn {
+    width: 40px;
+    height: 40px;
+    margin-left: -4px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #f1e8dc;
+    color: #33241b;
+  }
+  .detail-page > .detail-topbar .detail-topbar-title { font-size: 20px; font-weight: 800; color: #3e1d0a; }
+  [data-theme="dark"] .detail-page > .detail-topbar { background: transparent; border-bottom: none; }
+  [data-theme="dark"] .detail-page > .detail-topbar .detail-back-btn { background: rgba(22, 40, 32, 0.8); color: #a8d4cc; }
+  /* 夜間頂列標題原本寫死深灰（main 既有問題），電腦版這裡順便讀得到 */
+  [data-theme="dark"] .detail-page > .detail-topbar .detail-topbar-title { color: #e8d5a3; }
+  .detail-page > .detail-scroll { grid-area: main; overflow: visible; padding-bottom: 24px; min-width: 0; }
+  .detail-page > .rant-side { grid-row: 1 / span 2; }
 
   /* ── 樹洞列表的留言框：換回文字按鈕 ──
      手機沒有「取消」是因為點卡片外面就能收起來；滑鼠點旁邊的機率比手指高太多，
@@ -310,53 +402,306 @@
   .reply-form .reply-form-actions { display: flex; }
   .reply-form-send { display: none; }
 
-  /* ── 聊天室（單一對話）──
-     .cr-page 是 position: fixed，四邊都照手機版面算：
-       bottom 預留 64px 給底部導覽（桌面導覽已移到左側，這塊就成了空白）
-       left/right 鎖在 520px 置中（桌面應該填滿內容區）
-     三個值在桌面全部重算。 */
-  .cr-page {
-    top: 0;
-    bottom: 0;
-    left: var(--desk-rail);
-    right: 0;
-    max-width: none;
+  /* ══ 聊天：左清單 360 ＋ 右聊天室（UI 電腦版規格 4.5，類型 C） ══
+     ChatPage 在電腦版渲染 .chat-split-page（列表＋右欄），路由還是 /chat?room=xxx。
+     聊天室在右欄裡不再是全螢幕覆蓋層。 */
+  .app-shell > .page.chat-split-page {
+    --page-max: calc(var(--desk-list) + var(--desk-gap) + 720px);
+    display: grid;
+    grid-template-columns: var(--desk-list) minmax(0, 1fr);
+    column-gap: var(--desk-gap);
+    align-items: start;
   }
+
+  /* 手機列表用負 margin 撐滿螢幕、整片灰底；在左欄裡改回透明、不撐出去 */
+  .chat-split-page > .chat-list-page {
+    position: sticky;
+    top: 40px;
+    min-height: 0;
+    max-height: calc(100vh - 104px);
+    margin: 0;
+    overflow-y: auto;
+    padding: 0 4px 8px 0;
+    align-content: start;
+    background: transparent;
+  }
+  [data-theme="dark"] .chat-split-page > .chat-list-page { background: transparent; }
+
+  .chat-split-room {
+    min-width: 0;
+    height: calc(100vh - 104px);
+    position: sticky;
+    top: 40px;
+  }
+
+  .chat-split-room .cr-page {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    border-radius: 22px;
+    overflow: hidden;
+    background: var(--theme-card-bg, #fffdf9);
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.05);
+  }
+  /* 左欄頂列：「聊天」20／800＋右側圓形搜尋鈕，跟設定頁頂列同款，沒有白色條與細線（規格 8.2，問題 15） */
+  .chat-split-page .chat-list-header {
+    min-height: 44px;
+    padding: 0 0 12px;
+    background: transparent;
+    border-bottom: none;
+  }
+  .chat-split-page .chat-list-header h1 { font-size: 20px; font-weight: 800; color: #3e1d0a; }
+  .chat-split-page .chat-search-btn { width: 40px; height: 40px; background: #f1e8dc; color: #33241b; }
+  [data-theme="dark"] .chat-split-page .chat-list-header { background: transparent; border-bottom: none; }
+  [data-theme="dark"] .chat-split-page .chat-list-header h1 { color: #e8d5a3; }
+  [data-theme="dark"] .chat-split-page .chat-search-btn { background: rgba(22, 40, 32, 0.8); color: #a8d4cc; }
+
+  /* 聊天室內的抽屜：遮罩與卡片只蓋右欄（.cr-page 是定位基準） */
+  .chat-split-room .cr-menu-mask,
+  .chat-split-room .cr-sheet-mask { position: absolute; }
+  .chat-split-room .cr-menu-sheet,
+  .chat-split-room .cr-sheet { position: absolute; max-width: calc(100% - 48px); }
+  .chat-split-room .cr-sheet { max-height: calc(100% - 48px); }
+
+  /* 右欄的聊天室不需要返回鍵：左欄就是返回的目的地 */
+  .chat-split-room .cr-back { display: none; }
 
   /* 對話內容維持可讀寬度，不要讓氣泡橫跨整個螢幕 */
   .cr-body,
   .cr-input {
-    max-width: 900px;
+    max-width: 720px;
     margin-left: auto;
     margin-right: auto;
     width: 100%;
   }
 
+  /* 左欄選中的那一間：跟導覽同一種膠囊加厚度 */
+  .chat-list-card.is-active {
+    background: #fce8e0;
+    box-shadow: 0 3px 0 #f0cdbf;
+  }
+  [data-theme="dark"] .chat-list-card.is-active {
+    background: rgba(76, 175, 125, 0.2);
+    box-shadow: 0 3px 0 rgba(76, 175, 125, 0.35);
+  }
+
+  /* 右欄沒選東西時的空狀態（聊天、設定共用） */
+  .desk-empty-pane {
+    height: 100%;
+    min-height: 360px;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    border-radius: 22px;
+    background: var(--theme-card-bg, #fffdf9);
+  }
+  .desk-empty-mark { width: 72px; display: block; }
+  .desk-empty-mark svg { width: 100%; height: auto; display: block; }
+  .desk-empty-pane p { margin: 0; font-size: 13px; color: var(--theme-muted, #b0a090); }
+
+  /* 聊天室內的抽屜 → 置中卡片（規格第 5 節）。在雙欄右欄裡時只蓋右欄（見上面 .chat-split-room） */
+  .cr-menu-sheet {
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    width: 440px;
+    max-width: calc(100vw - 48px);
+    padding-bottom: 12px;
+    border-radius: 22px;
+    box-shadow: 0 18px 44px rgba(120, 74, 42, 0.14);
+    transform: translate(-50%, -46%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+  .cr-menu-sheet.show { transform: translate(-50%, -50%); opacity: 1; pointer-events: auto; }
+  .cr-menu-grip { display: none; }
+
+  .cr-sheet {
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    width: 520px;
+    max-width: calc(100vw - 48px);
+    height: auto;
+    max-height: 80vh;
+    border-radius: 22px;
+    box-shadow: 0 18px 44px rgba(120, 74, 42, 0.14);
+    transform: translate(-50%, -46%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.2s ease, opacity 0.2s ease;
+  }
+  .cr-sheet--peek,
+  .cr-sheet--full {
+    transform: translate(-50%, -50%);
+    opacity: 1;
+    pointer-events: auto;
+    border-radius: 22px;
+  }
+
   /* ── 滑卡：卡片不隨視窗放大 ──
      照片撐滿螢幕不會更好看，比例也會跑掉，所以固定寬度置中。 */
   .app-shell > .page.match-result-page {
-    max-width: 460px;
+    --page-max: 460px;
   }
 
-  /* 新增貼文的浮動鈕：手機版用 calc(50% - 520px/2) 貼齊置中欄，
-     桌面版面改了那個算式就會失準，改成貼齊內容欄右下。 */
-  .rant-fab {
-    /* 用 sticky 貼在列表欄內的右下，不再靠視窗寬度硬算位置——
-       版面日後再調也不會失準。 */
+  /* ── 類型 A 閱讀欄 680：發文、搜尋、帳號類子頁、通知中心、個人資料編輯（預設就是 680） ── */
+
+  /* 子頁拿掉灰色底板，跟設定頁同底色；頂列改成跟設定頁同款：透明、20／800、沒有細線（UI 電腦版規格 4.8） */
+  .page.account-page,
+  [data-theme="dark"] .page.account-page { background: transparent; }
+  .account-page > .detail-topbar {
+    padding: 0 0 8px;
+    background: transparent;
+    border-bottom: none;
+  }
+  .account-page > .detail-topbar .detail-topbar-title {
+    font-size: 20px;
+    font-weight: 800;
+    color: #3a3028;
+  }
+  [data-theme="dark"] .account-page > .detail-topbar { background: transparent; border-bottom: none; }
+  /* 獨立的子頁（例如通知中心）返回鍵改成圓形，跟設定頁的 .me-back 同款 */
+  .account-page > .detail-topbar .detail-back-btn {
+    width: 40px;
+    height: 40px;
+    margin-left: -4px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #f1e8dc;
+    color: #33241b;
+  }
+  [data-theme="dark"] .account-page > .detail-topbar .detail-back-btn { background: rgba(22, 40, 32, 0.8); color: #a8d4cc; }
+  [data-theme="dark"] .account-page > .detail-topbar .detail-topbar-title { color: #e8d5a3; }
+
+  /* ══ 我的：總覽是左 380 ＋ 右 596 雙欄（UI 電腦版規格 4.6，類型 D 1000） ══
+     左欄：頁標＋通知／設定圓鈕、個人卡、加照片提示；右欄：基本資料、關於我、配對偏好等區塊列表。
+     進入某個區塊編輯時（.is-editing）維持 680 單欄。 */
+  .app-shell > .page.profile-page:not(.is-editing) {
+    --page-max: 1000px;
+    grid-template-columns: 380px minmax(0, 596px);
+    column-gap: var(--desk-gap);
+    align-items: start;
+    justify-content: center;
+  }
+  .profile-page:not(.is-editing) > * { grid-column: 1; }
+  /* 右欄的區塊列表頂端對齊左欄個人卡（第 3 個子元素：頁標、「別人看到的你」、個人卡），不是對齊頁標 */
+  .profile-page:not(.is-editing) > .me-rows {
+    grid-column: 2;
+    grid-row: 3 / span 8;
+    align-self: start;
+  }
+
+  /* ══ 設定：左欄設定頁 360 ＋ 右欄子頁最大 640（UI 電腦版規格 4.7，類型 C） ══
+     SettingsSplit 只在電腦版渲染這一層；/account、/settings/privacy 等路由不變。 */
+  .app-shell > .page.settings-split-page {
+    --page-max: calc(var(--desk-list) + var(--desk-gap) + 640px);
+    display: grid;
+    grid-template-columns: var(--desk-list) minmax(0, 640px);
+    column-gap: var(--desk-gap);
+    align-items: start;
+  }
+
+  .settings-split-page > .settings-page {
     position: sticky;
-    right: auto;
-    left: auto;
-    bottom: 24px;
-    align-self: end;
-    margin-left: auto;
-    margin-right: 8px;
-    grid-area: list;
-    justify-self: end;
-    z-index: 15;
+    top: 40px;
+    max-height: calc(100vh - 104px);
+    overflow-y: auto;
+    padding: 0 4px 8px 0;
+    align-content: start;
+  }
+
+  .settings-split-pane { min-width: 0; }
+  .settings-split-pane > .page { padding: 0; }
+  .settings-split-pane > .desk-empty-pane { min-height: calc(100vh - 104px); }
+
+  /* 子頁在右欄裡：不顯示返回鍵（左欄就是返回的目的地），標題跟設定頁頂列同款 */
+  .settings-split-pane .detail-topbar .detail-back-btn,
+  .settings-split-pane .account-page > .detail-topbar .detail-back-btn { display: none; }
+  /* 右欄子頁的標題跟左欄「設定」同一條基線：照 .me-header 的高度與上內距 */
+  .settings-split-pane .detail-topbar {
+    min-height: 44px;
+    padding: 8px 0 0 4px;
+    align-items: center;
+  }
+
+  /* 左欄選中的那一列 */
+  .set-row.is-active { background: #fce8e0; }
+  [data-theme="dark"] .set-row.is-active { background: rgba(76, 175, 125, 0.15); }
+
+  /* ── 新手引導：全螢幕蓋住導覽與內容，內容放在置中卡片（UI 電腦版規格 4.10，問題 3） ──
+     不改元件結構：外層本身變成卡片（固定尺寸、四邊 0 加 margin auto 置中），
+     四周用一圈很大的陰影鋪滿頁面底色，底下的頁面就不會露出來。 */
+  .onboarding-overlay {
+    inset: 0;
+    width: 480px;
+    max-width: calc(100vw - 48px);
+    height: min(760px, calc(100vh - 48px));
+    margin: auto;
+    border-radius: 28px;
+    box-shadow: 0 18px 44px rgba(120, 74, 42, 0.14), 0 0 0 200vmax #f6efe6;
+  }
+  [data-theme="dark"] .onboarding-overlay {
+    background: rgba(22, 40, 32, 0.95);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4), 0 0 0 200vmax #050208;
+  }
+  .onboarding-overlay .ob-controls { padding-bottom: 28px; }
+
+  /* ── 手機的底部抽屜 → 電腦版置中卡片（UI 電腦版規格第 5 節） ── */
+  .report-mask,
+  .pref-sheet-mask,
+  .profile-sheet-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .report-sheet,
+  .pref-sheet,
+  .profile-sheet {
+    width: 440px;
+    max-width: 100%;
+    max-height: 80vh;
+    border-radius: 22px;
+    box-shadow: 0 18px 44px rgba(120, 74, 42, 0.14);
+    animation: deskCardIn 0.2s ease both;
+  }
+  .profile-sheet { width: 520px; }
+  .pref-sheet { padding-bottom: 20px; }
+  .profile-sheet-handle,
+  .cr-sheet-handle,
+  .cr-sheet-grab { display: none; }
+
+  @keyframes deskCardIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  /* ── 個人資料編輯的儲存列：對齊內容欄 680，不再用手機的 520 視窗置中（UI 電腦版規格 4.6，問題 6） ── */
+  .profile-save-bar {
+    left: var(--desk-rail);
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 18px max(var(--desk-pad-x), calc((100% - 680px) / 2)) 20px;
+    background: linear-gradient(to top, var(--theme-bg, #faf7f2) 70%, rgba(250, 247, 242, 0));
+  }
+  [data-theme="dark"] .profile-save-bar {
+    background: linear-gradient(to top, var(--theme-bg, #050208) 70%, rgba(5, 2, 8, 0));
   }
 
   /* ── 桌面互動：滑鼠有 hover，觸控沒有 ── */
-  .bottom-nav .bn-tab:hover:not(.active) { background: #f4efe7; }
 
   .card {
     transition: box-shadow 0.2s ease;
@@ -366,15 +711,6 @@
     box-shadow: 0 14px 30px rgba(120, 90, 60, 0.10);
   }
 
-  /* ── 夜間模式：沿用 09-theme-night 的深色，只補左側邊框 ── */
-  [data-theme="dark"] .bottom-nav {
-    border-top: none;
-    border-right-color: rgba(80, 160, 60, 0.15);
-  }
-
-  [data-theme="dark"] .bottom-nav .bn-tab:hover:not(.active) {
-    background: rgba(100, 200, 80, 0.08);
-  }
   /* ══ 登入 / 歡迎頁 ══
      LoginPage 掛在 app-shell 之外，所以上面的規則碰不到它，要單獨處理。
 
@@ -458,4 +794,569 @@
     margin: 0 auto;
     padding: 24px clamp(48px, 7vw, 120px) 0;
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   留白調整（UI 電腦版規格第 12 節，2026-12-07）
+   1920 寬時整頁太空、字太小：導覽加寬加厚、主區字級上調一級，各頁版型放寬
+   數值以「電腦版-留白調整-模擬畫面.html」為準。寫成覆寫段，上面的規則保留當底
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 1024px) {
+  :root {
+    --desk-rail: 280px;   /* 1280–1439 是 264、1024–1279 是 232，見檔尾 */
+    --desk-aside: 320px;
+    --desk-list: 380px;
+  }
+
+  .app-shell > .page,
+  .app-shell > .detail-page { padding: 36px var(--desk-pad-x) 64px; }
+
+  /* ── 左側導覽 ── */
+  .bottom-nav { padding: 28px 18px 22px; gap: 6px; background: #f4eee6; }
+  .bottom-nav .nav-brand { gap: 12px; padding: 0 10px; margin-bottom: 24px; }
+  .bottom-nav .nav-brand-mark {
+    width: 44px; height: 44px; border-radius: 13px;
+    background: #fbf6ef; box-shadow: 0 3px 0 #ecc9ba;
+  }
+  .bottom-nav .nav-brand-text { font-size: 21px; font-weight: 800; }
+
+  .bottom-nav .bn-tab .bn-capsule {
+    height: 56px; padding: 0 16px; border-radius: 16px; gap: 14px; color: #6e594a;
+  }
+  .bottom-nav .bn-icon svg { width: 26px; height: 26px; }
+  .bottom-nav .bn-label { font-size: 17px; font-weight: 600; }
+  .bottom-nav .bn-tab.active .bn-capsule { background: #fce8e0; color: #c9502f; box-shadow: 0 3px 0 #ecc9ba; }
+  .bottom-nav .bn-tab.active .bn-label { font-weight: 800; }
+  .bottom-nav .bn-tab.active:focus-visible .bn-capsule { box-shadow: 0 3px 0 #ecc9ba, 0 0 0 2.5px #c9502f; }
+
+  /* 常駐「說說看」 */
+  .bottom-nav .nav-compose {
+    margin-top: 18px; width: 100%; height: 56px; min-height: 56px;
+    border-radius: 16px; font-size: 17px; font-weight: 800;
+  }
+  /* 手機版的 .bottom-nav button（05-rant、09-theme-night）會把它壓成透明底的 grid，
+     這裡把主按鈕的樣子拿回來；夜間同一顆主色 */
+  .bottom-nav .nav-compose,
+  [data-theme="dark"] .bottom-nav .nav-compose {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: #c9502f; color: #ffffff;
+  }
+
+  /* 今天的你 */
+  .bottom-nav .nav-mood {
+    margin-top: 22px; padding: 16px; border-radius: 18px;
+    background: #fbf6ef; box-shadow: 0 3px 0 #ecc9ba;
+  }
+  .bottom-nav .nav-mood-label { margin: 0 0 10px; font-size: 13px; font-weight: 700; color: #a08f7e; }
+  .bottom-nav .nav-mood-row { display: flex; align-items: center; gap: 12px; }
+  .bottom-nav .nav-mood-row .mood-face { width: 44px; height: 44px; flex: none; }
+  .bottom-nav .nav-mood-text { display: grid; gap: 2px; min-width: 0; }
+  .bottom-nav .nav-mood-title { font-size: 16px; font-weight: 800; color: #4a3f35; }
+  .bottom-nav .nav-mood-sub { font-size: 14px; color: #a08f7e; }
+  .bottom-nav .nav-mood-change {
+    margin-top: 12px; padding: 0; border: none; background: none; cursor: pointer;
+    font-size: 14px; font-weight: 700; color: #c9502f;
+  }
+  .bottom-nav .nav-mood-empty { margin: 0; font-size: 16px; font-weight: 800; color: #4a3f35; }
+  .bottom-nav .nav-mood-write {
+    width: 100%; height: 44px; margin-top: 12px; border: none; border-radius: 14px; cursor: pointer;
+    font-size: 15px; font-weight: 800; color: #6e594a; background: #f0ebe3;
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), 0 4px 0 #ddd2c3;
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+  }
+  .bottom-nav .nav-mood-write:active { transform: translateY(3px); box-shadow: 0 1px 0 #ddd2c3; }
+  .bottom-nav .nav-mood-change:focus-visible,
+  .bottom-nav .nav-mood-write:focus-visible { outline: 2.5px solid #c9502f; outline-offset: 2px; }
+
+  .bottom-nav .nav-user { margin-top: auto; gap: 12px; padding: 10px; }
+  .bottom-nav .nav-user-avatar { width: 40px; height: 40px; font-size: 16px; }
+  .bottom-nav .nav-user-name { font-size: 16px; font-weight: 700; color: #4a3f35; }
+
+  [data-theme="dark"] .bottom-nav { background: #14241e; }
+  [data-theme="dark"] .bottom-nav .bn-tab .bn-capsule { color: rgba(200, 245, 180, 0.82); }
+  [data-theme="dark"] .bottom-nav .bn-tab.active .bn-capsule { background: #1f4031; color: #bff0b0; box-shadow: 0 3px 0 #0d1a14; }
+  [data-theme="dark"] .bottom-nav .bn-tab.active:focus-visible .bn-capsule { box-shadow: 0 3px 0 #0d1a14, 0 0 0 2.5px #8fe0a8; }
+  [data-theme="dark"] .bottom-nav .nav-brand-mark { background: #132420; box-shadow: 0 3px 0 #0d1a14; }
+  [data-theme="dark"] .bottom-nav .nav-brand-text { color: #ecd9a4; }
+  [data-theme="dark"] .bottom-nav .nav-mood { background: #132420; box-shadow: 0 3px 0 #0d1a14; }
+  [data-theme="dark"] .bottom-nav .nav-mood-label,
+  [data-theme="dark"] .bottom-nav .nav-mood-sub { color: rgba(150, 210, 130, 0.6); }
+  [data-theme="dark"] .bottom-nav .nav-mood-title,
+  [data-theme="dark"] .bottom-nav .nav-mood-empty { color: rgba(214, 240, 205, 0.9); }
+  [data-theme="dark"] .bottom-nav .nav-mood-change { color: #bff0b0; }
+  [data-theme="dark"] .bottom-nav .nav-mood-write { background: #2a4a3a; color: #cfeccc; box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #0b1612; }
+  [data-theme="dark"] .bottom-nav .nav-mood-write:active { box-shadow: 0 1px 0 #0b1612; }
+  [data-theme="dark"] .bottom-nav .nav-mood-change:focus-visible,
+  [data-theme="dark"] .bottom-nav .nav-mood-write:focus-visible { outline-color: #8fe0a8; }
+  [data-theme="dark"] .bottom-nav .nav-user-name { color: rgba(214, 240, 205, 0.9); }
+
+  /* ── 頁標統一 24／800 ── */
+  .me-header h1,
+  .chat-split-page .chat-list-header h1,
+  .rant-desk-title { font-size: 24px; font-weight: 800; }
+  .me-header .me-icon-btn { width: 48px; height: 48px; }
+  .me-header .me-icon-btn svg { width: 22px; height: 22px; }
+
+  /* ══ 今日 ══ */
+  .app-shell > .page.today-page {
+    --page-max: 1040px;
+    margin-top: 0;
+    padding-top: 64px;
+  }
+  .today-page .today-header h1,
+  .today-page .today-intro-headline { font-size: 28px; }
+
+  /* 外層卡片拆掉，改成左邊四張心情卡、右邊一張寫作卡 */
+  .today-page .today-entry-card,
+  [data-theme="dark"] .today-page .today-entry-card {
+    align-self: stretch; /* 頁面是直向 flex，start 會讓卡片縮成內容寬 */
+    grid-template-columns: 500px minmax(0, 1fr);
+    column-gap: 32px;
+    row-gap: 18px;
+    margin-top: 28px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+  .today-page .quick-entry-grid { grid-template-columns: 1fr 1fr; gap: 18px; }
+  .today-page .quick-entry-button {
+    height: 190px; min-height: 190px; padding: 24px 22px;
+    justify-content: space-between; border-radius: 20px;
+    box-shadow: 0 4px 0 #ddd2c3;
+  }
+  .today-page .quick-entry-button.selected { box-shadow: 0 0 0 3px #e0683f, 0 4px 0 #ddd2c3; }
+  .today-page .quick-entry-button .mood-face { width: 56px; height: 56px; }
+  .today-page .quick-entry-title { font-size: 18px; font-weight: 800; }
+  .today-page .quick-entry-sub { font-size: 14px; }
+
+  .today-page .today-note-field {
+    gap: 16px; padding: 24px; border-radius: 20px;
+    background: #fff; box-shadow: 0 4px 0 #ddd2c3;
+  }
+  .today-page .today-note-field > span { font-size: 18px; font-weight: 800; color: #4a3f35; }
+  .today-page .today-note-field textarea {
+    min-height: 250px; padding: 18px; border-radius: 16px;
+    font-size: 16px; line-height: 1.75; background: #f4efe8;
+  }
+  .today-page .today-submit-btn { font-size: 17px; }
+  [data-theme="dark"] .today-page .quick-entry-button { box-shadow: 0 4px 0 #0b1612; }
+  [data-theme="dark"] .today-page .quick-entry-button.selected { box-shadow: 0 0 0 3px #e0683f, 0 4px 0 #0b1612; }
+  [data-theme="dark"] .today-page .today-note-field { background: #0f1916; box-shadow: 0 4px 0 #0b1612; }
+  [data-theme="dark"] .today-page .today-note-field > span { color: rgba(214, 240, 205, 0.9); }
+  [data-theme="dark"] .today-page .today-note-field textarea { background: #0d1714; }
+
+  /* ══ 樹洞：主欄 720 ＋ 右欄 320，標題列跨兩欄 ══ */
+  .app-shell > .page.rant-page,
+  .app-shell > .detail-page {
+    --page-max: 1072px;
+    grid-template-columns: minmax(0, 720px) var(--desk-aside);
+    column-gap: 32px;
+  }
+  .app-shell > .page.rant-page {
+    grid-template-areas:
+      "head head"
+      "list side";
+  }
+  .rant-page .rant-desk-head {
+    grid-area: head;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 4px;
+  }
+  .rant-desk-head h1 { margin: 0; color: #4a3f35; }
+  .rant-page .rant-desk-head .rant-board-title { grid-area: auto; margin: 6px 0 0; font-size: 15px; color: #a08f7e; }
+  .rant-desk-search {
+    flex: none;
+    width: 360px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    border-radius: 14px;
+    border: 1px solid #ece3d6;
+    background: #f4efe8;
+    color: #a08f7e;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .rant-desk-search svg { width: 20px; height: 20px; flex: none; }
+  .rant-desk-search:focus-visible { outline: 2.5px solid #c9502f; outline-offset: 2px; }
+  [data-theme="dark"] .rant-desk-head h1 { color: #ecd9a4; }
+  [data-theme="dark"] .rant-page .rant-desk-head .rant-board-title { color: rgba(150, 210, 130, 0.6); }
+  [data-theme="dark"] .rant-desk-search { background: #0d1714; border-color: rgba(100, 200, 80, 0.14); color: rgba(150, 210, 130, 0.6); }
+
+  .rant-side { top: 36px; gap: 18px; }
+
+  /* 貼文卡 */
+  .rant-page .rc,
+  .detail-page .rc { padding: 20px 24px 18px; margin-bottom: 14px; }
+  .rc .rc-avatar { width: 44px; height: 44px; }
+  .rc .rc-name { font-size: 16px; font-weight: 800; }
+  .rc .rc-time { font-size: 13px; }
+  .rc .post-content { margin: 12px 0 14px; font-size: 16px; line-height: 1.75; }
+  .rc .rc-pill { height: 40px; padding: 0 16px; border-radius: 999px; font-size: 15px; font-weight: 700; background: #f0ebe3; color: #7a6655; }
+  .rc .rc-pill svg { width: 20px; height: 20px; }
+  [data-theme="dark"] .rc .rc-pill { background: rgba(60, 120, 40, 0.32); color: #bfe3b3; }
+
+  /* 右欄「等一個回應」 */
+  .rant-side-card {
+    padding: 20px; margin: 0; border-radius: 20px;
+    background: #fff; box-shadow: 0 4px 0 #ddd2c3;
+  }
+  .rant-side-title { margin: 0 0 12px; font-size: 18px; font-weight: 800; color: #4a3f35; }
+  .rant-awaiting-list { list-style: none; margin: 0; padding: 0; }
+  .rant-awaiting-item {
+    display: block; width: 100%; text-align: left; cursor: pointer;
+    padding: 14px; margin-bottom: 10px; border: none; border-radius: 14px;
+    background: #fbf6ef; box-shadow: 0 3px 0 #ddd2c3; color: #4a3f35;
+  }
+  .rant-awaiting-item:focus-visible { outline: 2.5px solid #c9502f; outline-offset: 2px; }
+  .rant-awaiting-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; color: #a08f7e; }
+  .rant-awaiting-meta .tag { height: 24px; padding: 0 10px; font-size: 13px; display: inline-flex; align-items: center; }
+  .rant-awaiting-text {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    font-size: 15px; line-height: 1.6;
+  }
+  .rant-awaiting-more { padding: 0; border: none; background: none; cursor: pointer; font-size: 14px; font-weight: 700; color: #c9502f; }
+  .rant-awaiting-empty { margin: 0; font-size: 15px; line-height: 1.7; color: #a08f7e; }
+  [data-theme="dark"] .rant-side-card { background: #0f1916; box-shadow: 0 4px 0 #0b1612; }
+  [data-theme="dark"] .rant-side-title { color: #ecd9a4; }
+  [data-theme="dark"] .rant-awaiting-item { background: #132420; box-shadow: 0 3px 0 #0b1612; color: rgba(214, 240, 205, 0.9); }
+  [data-theme="dark"] .rant-awaiting-meta,
+  [data-theme="dark"] .rant-awaiting-empty { color: rgba(150, 210, 130, 0.6); }
+  [data-theme="dark"] .rant-awaiting-more { color: #bff0b0; }
+
+  /* ══ 聊天：左 380 ＋ 右聊天室，最大 1240 ══ */
+  .app-shell > .page.chat-split-page {
+    --page-max: 1240px;
+    grid-template-columns: var(--desk-list) minmax(0, 1fr);
+    column-gap: 24px;
+  }
+  .chat-split-page > .chat-list-page { top: 36px; scrollbar-width: thin; scrollbar-color: #ddd2c3 transparent; }
+  [data-theme="dark"] .chat-split-page > .chat-list-page { scrollbar-color: #2a4a3a transparent; }
+  .chat-split-page .chat-list-scroll { padding-top: 4px; }
+  .chat-split-room { top: 36px; height: calc(100vh - 100px); }
+  .chat-split-page .chat-list-card { min-height: 84px; padding: 0 16px; margin-bottom: 10px; border-radius: 18px; }
+  .chat-split-page .chat-card-open { grid-template-columns: 52px 1fr auto; min-height: 84px; }
+  .chat-split-page .chat-avatar { width: 52px; height: 52px; }
+  .chat-split-page .chat-card-name-row strong { font-size: 16px; font-weight: 800; }
+  .chat-split-page .chat-card-name-row time { font-size: 13px; }
+  .chat-split-page .chat-card-preview { font-size: 15px; }
+  .chat-list-card.is-active { background: #fbf6ef; box-shadow: inset 0 0 0 2px #3d8f5e, 0 3px 0 #ddd2c3; }
+  [data-theme="dark"] .chat-list-card.is-active { background: #132420; box-shadow: inset 0 0 0 2px #3d8f5e, 0 3px 0 #0b1612; }
+
+  .chat-split-room .cr-header { min-height: 76px; padding: 0 24px; border-bottom: 1px solid #ece3d6; }
+  .chat-split-room .cr-header-avatar { width: 44px; height: 44px; }
+  .chat-split-room .cr-header-name { font-size: 18px; font-weight: 800; }
+  .chat-split-room .cr-safety-banner { margin: 14px 24px 0; padding: 12px 16px; border-radius: 14px; background: #f0ebe3; font-size: 14px; font-weight: 600; }
+  .chat-split-room .cr-body,
+  .chat-split-room .cr-input { max-width: none; }
+  /* 62% 要放在外層：泡泡的父層是縮到內容寬的 flex 項目，百分比放在泡泡上會連短句都被折行 */
+  .chat-split-room .cr-bubble-wrap { max-width: 62%; }
+  .chat-split-room .cr-bubble { max-width: 100%; padding: 12px 16px; border-radius: 18px; font-size: 16px; line-height: 1.6; }
+  .chat-split-room .cr-input { padding: 16px 24px 20px; border-top: 1px solid #ece3d6; gap: 12px; }
+  .chat-split-room .cr-input-box { min-height: 52px; font-size: 16px; border-radius: 14px; }
+  /* 送出：只有圖示的圓鈕 → 120×52 帶字（aria-label 本來就有） */
+  /* 手機版是 display: grid 的圓鈕，補上 ::after 的字之後會排成上下兩列、字貼到下緣；這裡改成橫排 */
+  .chat-split-room .cr-send { display: flex; align-items: center; justify-content: center; width: 120px; height: 52px; margin-bottom: 0; border-radius: 14px; gap: 6px; font-size: 16px; font-weight: 800; }
+  .chat-split-room .cr-send::after { content: "送出"; }
+  [data-theme="dark"] .chat-split-room .cr-header,
+  [data-theme="dark"] .chat-split-room .cr-input { border-color: rgba(100, 200, 80, 0.14); }
+  [data-theme="dark"] .chat-split-room .cr-safety-banner { background: rgba(60, 120, 40, 0.32); color: #bfe3b3; }
+
+  /* ══ 我的：左 440 預覽卡 ＋ 右三張展開卡，最大 1120 ══ */
+  .app-shell > .page.profile-page:not(.is-editing) {
+    --page-max: 1120px;
+    grid-template-columns: 440px minmax(0, 1fr);
+    column-gap: 32px;
+    justify-content: stretch;
+  }
+  .profile-page:not(.is-editing) > .me-header { grid-column: 1 / -1; }
+  .profile-page:not(.is-editing) > .me-desk-preview { grid-column: 1; grid-row: 2; }
+  .profile-page:not(.is-editing) > .me-desk-sects { grid-column: 2; grid-row: 2; align-self: start; }
+
+  .me-desk-preview {
+    overflow: hidden; border-radius: 22px;
+    background: #fff; box-shadow: 0 4px 0 #ddd2c3;
+  }
+  .me-desk-photo {
+    position: relative; height: 380px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: linear-gradient(160deg, #f6d4c2, #e7a98f);
+  }
+  .me-desk-photo.has-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .me-desk-photo-face { width: 128px; height: 128px; border-radius: 50%; overflow: hidden; display: block; }
+  .me-desk-photo-face svg { width: 100%; height: 100%; display: block; }
+  .me-desk-photo-add { height: 48px; min-height: 48px; padding: 0 22px; font-size: 16px; width: auto; }
+  .me-desk-photo small { font-size: 14px; font-weight: 600; color: #6e3a24; }
+  .me-desk-photo-peek,
+  .me-desk-photo-edit {
+    position: absolute; right: 16px; height: 36px; padding: 0 14px;
+    border: none; border-radius: 999px; cursor: pointer;
+    font-size: 14px; font-weight: 700; color: #4a3f35; background: rgba(255, 255, 255, 0.85);
+  }
+  .me-desk-photo-peek { top: 16px; }
+  .me-desk-photo-edit { bottom: 16px; }
+  .me-desk-info { padding: 20px 24px 24px; }
+  .me-desk-name { display: block; font-size: 24px; font-weight: 800; color: #4a3f35; }
+  .me-desk-meta { margin: 4px 0 12px; font-size: 15px; color: #a08f7e; }
+  .me-desk-bio { margin: 0 0 14px; font-size: 16px; line-height: 1.7; color: #4a3f35; }
+  .me-desk-bio.is-empty { color: #a08f7e; }
+  .me-desk-info .me-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .me-desk-sect {
+    padding: 6px 24px 10px; margin-bottom: 16px; border-radius: 22px;
+    background: #fff; box-shadow: 0 4px 0 #ddd2c3;
+  }
+  .me-desk-sect-head {
+    height: 60px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #ece3d6;
+  }
+  .me-desk-sect-head h2 { margin: 0; font-size: 18px; font-weight: 800; color: #4a3f35; }
+  .me-desk-sect-head em { margin-left: 10px; font-style: normal; font-size: 13px; font-weight: 700; color: #a08f7e; }
+  .me-desk-sect-head button { padding: 6px 4px; border: none; background: none; cursor: pointer; font-size: 15px; font-weight: 700; color: #c9502f; }
+  .me-desk-sect-head button:focus-visible,
+  .me-desk-photo-peek:focus-visible,
+  .me-desk-photo-edit:focus-visible { outline: 2.5px solid #c9502f; outline-offset: 2px; }
+  .me-desk-kv { display: grid; grid-template-columns: 110px 1fr; margin: 0; }
+  .me-desk-kv dt { padding: 11px 0; font-size: 15px; color: #a08f7e; }
+  .me-desk-kv dd { margin: 0; padding: 11px 0; font-size: 16px; color: #4a3f35; overflow-wrap: anywhere; }
+  .me-desk-kv dd.is-empty { color: #a08f7e; }
+
+  [data-theme="dark"] .me-desk-preview,
+  [data-theme="dark"] .me-desk-sect { background: #0f1916; box-shadow: 0 4px 0 #0b1612; }
+  [data-theme="dark"] .me-desk-photo { background: linear-gradient(160deg, #1f3a2e, #13241d); }
+  [data-theme="dark"] .me-desk-photo small { color: #bfe3b3; }
+  [data-theme="dark"] .me-desk-photo-peek,
+  [data-theme="dark"] .me-desk-photo-edit { background: rgba(13, 23, 20, 0.85); color: #cfeccc; }
+  [data-theme="dark"] .me-desk-name,
+  [data-theme="dark"] .me-desk-sect-head h2 { color: #ecd9a4; }
+  [data-theme="dark"] .me-desk-bio,
+  [data-theme="dark"] .me-desk-kv dd { color: rgba(214, 240, 205, 0.9); }
+  [data-theme="dark"] .me-desk-meta,
+  [data-theme="dark"] .me-desk-bio.is-empty,
+  [data-theme="dark"] .me-desk-sect-head em,
+  [data-theme="dark"] .me-desk-kv dt,
+  [data-theme="dark"] .me-desk-kv dd.is-empty { color: rgba(150, 210, 130, 0.6); }
+  [data-theme="dark"] .me-desk-sect-head { border-color: rgba(100, 200, 80, 0.14); }
+  [data-theme="dark"] .me-desk-sect-head button { color: #bff0b0; }
+
+  /* ══ 設定：左 400 ＋ 右欄，最大 1120 ══ */
+  .app-shell > .page.settings-split-page {
+    --page-max: 1120px;
+    grid-template-columns: 400px minmax(0, 1fr);
+    column-gap: 32px;
+  }
+  .settings-split-page > .settings-page { top: 36px; }
+  /* 手機版本身帶 14/7 的 padding，外層又有 16 的 gap：這裡歸零，讓標題貼近底下那張卡 */
+  .settings-split-page .set-group-title { padding: 0; margin: 14px 0 -6px 4px; font-size: 14px; font-weight: 700; color: #a08f7e; }
+  .settings-split-page .set-row { min-height: 68px; padding: 0 18px; gap: 14px; }
+  .settings-split-page .set-row-seat { width: 40px; height: 40px; border-radius: 12px; }
+  .settings-split-page .set-row-title { font-size: 16px; font-weight: 800; }
+  .settings-split-page .set-row-desc { font-size: 14px; }
+  .set-row.is-active { background: #fbf6ef; box-shadow: inset 4px 0 0 #3d8f5e; }
+  [data-theme="dark"] .set-row.is-active { background: #132420; box-shadow: inset 4px 0 0 #3d8f5e; }
+  .settings-split-page .appearance-opt { height: 44px; border-radius: 12px; font-size: 15px; font-weight: 700; }
+  .settings-split-page .appearance-opt.selected { background: #fce8e0; color: #c9502f; box-shadow: 0 3px 0 #ecc9ba; }
+  [data-theme="dark"] .settings-split-page .appearance-opt.selected { background: #1f4031; color: #bff0b0; box-shadow: 0 3px 0 #0d1a14; }
+
+  .settings-split-pane .panel { padding: 8px 28px; margin-bottom: 18px; border-radius: 22px; }
+  .settings-split-pane .setting-section-title { margin-top: 16px; font-size: 14px; font-weight: 700; }
+  .settings-split-pane .settings-row { min-height: 80px; gap: 24px; }
+  .settings-split-pane .settings-row-label { font-size: 17px; font-weight: 800; }
+  .settings-split-pane .settings-row-hint { font-size: 14px; line-height: 1.6; }
+  .settings-split-pane .settings-switch { width: 56px; height: 32px; border-radius: 999px; flex: none; }
+  .settings-split-pane .settings-switch.on,
+  [data-theme="dark"] .settings-split-pane .settings-switch.on { background: #e0683f; }
+  .settings-split-pane .settings-switch-knob { width: 24px; height: 24px; top: 4px; left: 4px; }
+  .settings-split-pane .settings-switch.on .settings-switch-knob { transform: translateX(24px); }
+
+  /* ══ 登入歡迎頁：放大一級 ══ */
+  .login-screen .login-content {
+    grid-template-columns: minmax(0, 1fr) 480px;
+    gap: 80px;
+    padding: 64px;
+    max-width: 1200px;
+  }
+  .login-screen .welcome-v2 { max-width: 560px; }
+  .login-screen .welcome-v2 .wm { font-size: 26px; }
+  .login-screen .welcome-v2 .sync-hero { --d: 140px; }
+  .login-screen .login-main-title { font-size: 52px; line-height: 1.25; }
+  .login-screen .login-subtitle { font-size: 20px; }
+  .login-screen .auth-options-sheet { border-radius: 26px; padding: 36px; }
+  .login-screen .auth-options-sheet .keycap-btn { min-height: 60px; height: 60px; font-size: 17px; }
+  .login-screen .auth-options-foot button { font-size: 16px; }
+
+  /* 登入卡預告：兩顆圓各往中間靠 14px、停住不浮（12.11）。停浮動由 SyncHero 接手，peek 只在電腦版開 */
+  .sync-hero.is-peek .sync-dot { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+  .sync-hero.is-peek .sync-dot-me { transform: translateX(calc(var(--d) * -0.74 + 14px)); }
+  .sync-hero.is-peek .sync-dot-you { transform: translateX(calc(var(--d) * 0.74 - 14px)); }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   電腦版檢視修正（2026-12-11）
+   三種寬度加夜間逐頁看過之後補的：頁首對齊、返回鍵、滑鼠回饋、幾個還是手機排法的地方
+   寫成覆寫段，上面的規則保留當底
+   ══════════════════════════════════════════════════════════════════════════ */
+@media (min-width: 1024px) {
+  /* ── 共用左緣 ──
+     各頁最大寬不同（樹洞 1072、我的與設定 1120、聊天 1240），各自置中的話左緣跟著不同：
+     1920 寬時「樹洞」和「聊天」兩個標題差 84px，切分頁會左右跳。
+     改成都從最寬那一型（1240）置中時的左緣開始，窄的頁面右邊多留白。
+     今日（提問式版面）與 680 閱讀欄（發文、通知、編輯）維持置中 */
+  .app-shell > .page.rant-page,
+  .app-shell > .detail-page,
+  .app-shell > .page.chat-split-page,
+  .app-shell > .page.profile-page:not(.is-editing),
+  .app-shell > .page.settings-split-page {
+    margin-left: max(0px, calc((100% - 1240px - var(--desk-pad-x) * 2) / 2));
+    margin-right: auto;
+  }
+
+  /* ── 頁首列統一 ──
+     頁面上內距 36，頁首內容區高 48、垂直置中：每一頁的標題中線都落在同一個高度。
+     以前樹洞 50、聊天 56、設定 64、我的 68，切分頁時標題上下跳 */
+  .me-header { min-height: 48px; padding: 0; }
+  .chat-split-page .chat-list-header,
+  .detail-page > .detail-topbar,
+  .account-page > .detail-topbar,
+  .new-post-header { min-height: 60px; padding: 0 0 12px; }
+  .settings-split-pane .detail-topbar,
+  .settings-split-pane .account-page > .detail-topbar { min-height: 48px; padding: 0 0 0 4px; }
+  .rant-page .rant-desk-head { align-items: flex-start; }
+  .rant-desk-head h1 { line-height: 48px; }
+  .rant-page .rant-desk-head .rant-board-title { margin-top: 0; }
+  /* 貼文卡跟列表頁的卡片同一條左右緣（手機版左右各縮 4） */
+  .detail-page .detail-card { margin: 0; }
+  /* 子頁標題一律 20／800（發文頁原本是 700） */
+  .new-post-title { font-weight: 800; color: #3e1d0a; }
+  [data-theme="dark"] .new-post-title { color: #e8d5a3; }
+
+  /* ── 返回鍵統一 ──
+     設定、發文、個人資料編輯、登入用的是文字「‹」，貼文與通知中心用的是圖示，粗細不一樣。
+     電腦版一律畫成同一個箭頭（跟圖示版同一條路徑），元件不動，手機照舊 */
+  .me-back,
+  .new-post-back,
+  .login-screen .back-button {
+    /* 手機版是 grid：字級歸零的「‹」還是佔一列，箭頭會被擠到偏上，所以改成 flex 置中 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 0;
+  }
+  .me-back::before,
+  .new-post-back::before,
+  .login-screen .back-button::before {
+    content: "";
+    width: 22px;
+    height: 22px;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  /* ── 滑鼠移上去的回饋 ──
+     以前只有導覽、選單、貼文卡有；清單列和按鈕移上去沒反應，看不出能不能點 */
+  .me-back,
+  .me-icon-btn,
+  .new-post-back,
+  .detail-back-btn,
+  .chat-search-btn,
+  .chat-list-card,
+  .set-row,
+  .notif-row,
+  .rc-pill,
+  .quick-reply-chip,
+  .rant-awaiting-item,
+  .rant-desk-search { transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease; }
+
+  .me-back:hover,
+  .me-icon-btn:hover,
+  .new-post-back:hover,
+  .detail-page > .detail-topbar .detail-back-btn:hover,
+  .account-page > .detail-topbar .detail-back-btn:hover,
+  .chat-split-page .chat-search-btn:hover { background: #e9dccc; }
+  .chat-list-card:not(.is-active):hover { background: #fbf6ef; box-shadow: 0 3px 0 #e6dccd; }
+  .set-row:not(.is-active):hover,
+  .notif-row:hover { background: #fbf6ef; }
+  .rc .rc-pill:hover,
+  .quick-reply-chip:hover { background: #e6dfd3; }
+  .rant-awaiting-item:hover { background: #f6eee2; }
+  .rant-desk-search:hover { background: #efe8de; border-color: #e0d4c3; }
+  .today-page .quick-entry-button:not(.selected):hover { transform: translateY(-2px); box-shadow: 0 6px 0 #ddd2c3; }
+  .bottom-nav .nav-compose:hover,
+  .keycap-btn:not(.is-off):not(:disabled):hover { filter: brightness(1.05); }
+  .bottom-nav .nav-mood-write:hover { background: #e9e2d8; }
+  .me-desk-sect-head button:hover,
+  .rant-awaiting-more:hover,
+  .bottom-nav .nav-mood-change:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .me-desk-photo-peek:hover,
+  .me-desk-photo-edit:hover { background: #ffffff; }
+
+  [data-theme="dark"] .me-back:hover,
+  [data-theme="dark"] .me-icon-btn:hover,
+  [data-theme="dark"] .new-post-back:hover,
+  [data-theme="dark"] .detail-page > .detail-topbar .detail-back-btn:hover,
+  [data-theme="dark"] .account-page > .detail-topbar .detail-back-btn:hover,
+  [data-theme="dark"] .chat-split-page .chat-search-btn:hover { background: rgba(40, 72, 56, 0.9); }
+  [data-theme="dark"] .chat-list-card:not(.is-active):hover { background: #132420; box-shadow: 0 3px 0 #0b1612; }
+  [data-theme="dark"] .set-row:not(.is-active):hover,
+  [data-theme="dark"] .notif-row:hover,
+  [data-theme="dark"] .rant-awaiting-item:hover { background: rgba(100, 200, 80, 0.08); }
+  [data-theme="dark"] .rc .rc-pill:hover,
+  [data-theme="dark"] .quick-reply-chip:hover { background: rgba(60, 120, 40, 0.46); }
+  [data-theme="dark"] .rant-desk-search:hover { background: #12201b; border-color: rgba(100, 200, 80, 0.24); }
+  [data-theme="dark"] .today-page .quick-entry-button:not(.selected):hover { box-shadow: 0 6px 0 #0b1612; }
+  [data-theme="dark"] .bottom-nav .nav-mood-write:hover { background: #315642; }
+  [data-theme="dark"] .me-desk-photo-peek:hover,
+  [data-theme="dark"] .me-desk-photo-edit:hover { background: rgba(13, 23, 20, 1); }
+
+  /* ── 聊天 ── */
+  /* 清單卡片跟「聊天」標題同一條左緣（手機版左右各縮 12） */
+  .chat-split-page .chat-card-list { padding: 0; }
+  /* 泡泡旁邊還有時間：泡泡不能自己佔滿外層，否則時間被擠出聊天區（帶引用的訊息在 1024 寬會切到） */
+  .chat-split-room .cr-bubble-wrap { min-width: 0; }
+  .chat-split-room .cr-bubble { flex: 0 1 auto; min-width: 0; max-width: none; }
+  .chat-split-room .cr-quote-block-text { max-width: min(180px, 100%); }
+  /* 夜間安全提示的「知道了」：原本深綠字壓在深綠底上，對比只有 1.28 */
+  [data-theme="dark"] .chat-split-room .cr-safety-banner-close,
+  [data-theme="dark"] .chat-split-room .cr-safety-banner-ic { color: #bff0b0; }
+  .chat-split-room .cr-safety-banner-close { font-size: 14px; }
+
+  /* ── 橫向滑動的小標籤改成換行：滑鼠沒辦法橫向滑，右邊被切掉的選項等於看不到 ── */
+  .quick-reply-scroll { flex-wrap: wrap; overflow: visible; }
+  .quick-reply-fade { display: none; }
+  .new-post-page .hashtag-presets { flex-wrap: wrap; overflow: visible; }
+
+  /* ── 我的：左邊的預覽卡跟著捲動，右欄往下看時左邊不會空掉 ── */
+  .profile-page:not(.is-editing) > .me-desk-preview { position: sticky; top: 36px; align-self: start; }
+
+  /* ── 個人資料預覽：手機版在底部留了導覽列的高度，電腦版沒有底部導覽列，
+        留著的那一條會露出後面的頁面 ── */
+  .profile-fs-overlay { bottom: 0; }
+}
+
+/* 1280–1439：導覽 264（UI 電腦版規格 12.1） */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  :root { --desk-rail: 264px; }
+}
+
+/* 1024–1279：導覽窄一點，內容區多留一些（UI 電腦版規格 2.1） */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root {
+    --desk-rail: 232px;
+    --desk-list: 300px;   /* 雙欄的左清單也收窄，右欄（聊天室）才不會擠 */
+    --desk-pad-x: 24px;
+  }
+}
+
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  .report-sheet, .pref-sheet, .profile-sheet { animation: none; }
 }

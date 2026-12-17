@@ -15,6 +15,8 @@ import HeartButton from './HeartButton'
 import { avatarLetter, avatarTone } from './rantAvatar'
 import { timeAgo } from '../../shared/lib/timeAgo'
 import PostMenu from './PostMenu'
+import RantSide from './RantSide'
+import { useIsDesktop } from '../../shared/hooks/useIsDesktop'
 import { COMPOSE_HINTS, QUICK_REPLIES, getHintSeenSet, markHintSeen, appendQuickReply, pickReplyPlaceholder, DEFAULT_REPLY_PLACEHOLDER } from './rantCompose'
 import { MODE_LABELS } from './rantModes'
 
@@ -29,6 +31,7 @@ export default function RantDetailPage() {
   const { user } = useAuth()
   const { rantId } = useParams<{ rantId: string }>()
   const navigate = useNavigate()
+  const isDesktop = useIsDesktop()
   const [post, setPost] = useState<RantPost | null>(null)
   // 分辨「還在抓」與「抓完了但這篇不存在」，否則被刪的貼文會永遠停在「載入中…」
   const [loaded, setLoaded] = useState(false)
@@ -309,6 +312,9 @@ export default function RantDetailPage() {
         )}
         </div>
       </div>
+
+      {/* 電腦版側欄：跟列表頁同一個（說說看＋搜尋）。手機版不渲染 */}
+      {isDesktop && <RantSide />}
 
       {reportOpen && post && (
         <ReportSheet

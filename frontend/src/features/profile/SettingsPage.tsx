@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   ChevronRight, Palette, Bell, UserCircle, Shield, Ban, HelpCircle, LogOut,
   Sun, Moon, Smartphone, ShieldCheck, FileText, Lock,
@@ -26,11 +26,13 @@ type RowProps = {
   desc?: string
   onClick: () => void
   danger?: boolean
+  /** 電腦版雙欄：右欄正在顯示這一項（手機版設定頁只在 /settings 出現，永遠是 false） */
+  active?: boolean
 }
 
-function SettingRow({ Icon, seatBg, iconColor, title, desc, onClick, danger }: RowProps) {
+function SettingRow({ Icon, seatBg, iconColor, title, desc, onClick, danger, active = false }: RowProps) {
   return (
-    <button className={`set-row${danger ? ' danger' : ''}`} type="button" onClick={onClick}>
+    <button className={`set-row${danger ? ' danger' : ''}${active ? ' is-active' : ''}`} type="button" onClick={onClick} aria-current={active ? 'page' : undefined}>
       <span className="set-row-seat" style={{ background: seatBg }}>
         <Icon size={17} strokeWidth={1.9} style={{ color: iconColor }} />
       </span>
@@ -45,6 +47,7 @@ function SettingRow({ Icon, seatBg, iconColor, title, desc, onClick, danger }: R
 
 export default function SettingsPage() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { logout } = useAuth()
   const { preference, isAnimating, setPreference } = useTheme()
   const [confirmLogout, setConfirmLogout] = useState(false)
@@ -117,10 +120,10 @@ export default function SettingsPage() {
       {/* 帳號與安全 */}
       <p className="set-group-title">帳號與安全</p>
       <section className="set-card">
-        <SettingRow Icon={Bell} seatBg="#e9f2ec" iconColor="#4a8a62" title="通知" desc="推播、聊天與樹洞回應提醒" onClick={() => navigate('/settings/notifications')} />
-        <SettingRow Icon={UserCircle} seatBg="#eef0f6" iconColor="#5a70a8" title="帳號" desc="Email、密碼、綁定的登入方式" onClick={() => navigate('/account')} />
-        <SettingRow Icon={Shield} seatBg="#f6ecf0" iconColor="#a85a80" title="隱私" desc="誰能看到我、資料使用" onClick={() => navigate('/settings/privacy')} />
-        <SettingRow Icon={Ban} seatBg="#f0ebe3" iconColor="#8a7a6a" title="封鎖名單" desc="已封鎖的人" onClick={() => navigate('/security')} />
+        <SettingRow Icon={Bell} seatBg="#e9f2ec" iconColor="#4a8a62" title="通知" desc="推播、聊天與樹洞回應提醒" onClick={() => navigate('/settings/notifications')} active={pathname === '/settings/notifications'} />
+        <SettingRow Icon={UserCircle} seatBg="#eef0f6" iconColor="#5a70a8" title="帳號" desc="Email、密碼、綁定的登入方式" onClick={() => navigate('/account')} active={pathname === '/account'} />
+        <SettingRow Icon={Shield} seatBg="#f6ecf0" iconColor="#a85a80" title="隱私" desc="誰能看到我、資料使用" onClick={() => navigate('/settings/privacy')} active={pathname === '/settings/privacy'} />
+        <SettingRow Icon={Ban} seatBg="#f0ebe3" iconColor="#8a7a6a" title="封鎖名單" desc="已封鎖的人" onClick={() => navigate('/security')} active={pathname === '/security'} />
       </section>
 
       {/* 管理：只有白名單上的帳號看得到。入口藏起來只是避免一般使用者接觸到
@@ -153,7 +156,7 @@ export default function SettingsPage() {
       {/* 其他 */}
       <p className="set-group-title">其他</p>
       <section className="set-card">
-        <SettingRow Icon={HelpCircle} seatBg="#f0ebe3" iconColor="#8a7a6a" title="意見回饋" onClick={() => navigate('/settings/feedback')} />
+        <SettingRow Icon={HelpCircle} seatBg="#f0ebe3" iconColor="#8a7a6a" title="意見回饋" onClick={() => navigate('/settings/feedback')} active={pathname === '/settings/feedback'} />
         <SettingRow Icon={LogOut} seatBg="#fceeea" iconColor="#c0392b" title="登出" danger onClick={() => setConfirmLogout(true)} />
       </section>
 

@@ -1,14 +1,9 @@
 import type { MouseEvent } from 'react'
 import { useTheme } from '../../shared/theme/ThemeContext'
-import MoodFace, { type MoodKind } from './MoodFace'
+import MoodFace from './MoodFace'
+import { TODAY_QUICK_ENTRIES, type TodayQuickEntry } from './todayMood'
 
-export type TodayQuickEntry = {
-  key: MoodKind
-  label: string
-  helper: string
-  prompt: string
-  responseMode: string
-}
+export type { TodayQuickEntry }
 
 export type SoulNote = {
   quote: string
@@ -57,36 +52,7 @@ function spawnCardParticles(cx: number, cy: number) {
   }
 }
 
-const quickEntries: TodayQuickEntry[] = [
-  {
-    key: 'tired',
-    label: '有點累',
-    helper: '想先被接住',
-    prompt: '今天其實有點累，想找個人聽我說說...',
-    responseMode: 'COMFORT_ME',
-  },
-  {
-    key: 'wronged',
-    label: '有點委屈',
-    helper: '想被理解',
-    prompt: '今天有件事讓我覺得有點委屈，明明...',
-    responseMode: 'COMFORT_ME',
-  },
-  {
-    key: 'talk',
-    label: '想找人說說',
-    helper: '不用急著解決',
-    prompt: '今天有個瞬間，我突然很想找人說說...',
-    responseMode: 'JUST_LISTEN',
-  },
-  {
-    key: 'good',
-    label: '今天還不錯',
-    helper: '分享一點亮光',
-    prompt: '今天有一件小事讓我覺得還不錯...',
-    responseMode: 'SHARE_GOOD_NEWS',
-  },
-]
+const quickEntries = TODAY_QUICK_ENTRIES
 
 export default function TodayEntryForm({
   content,

@@ -12,9 +12,11 @@ import { syncPushRegistration, onPushOpened } from '../shared/push/push'
 import type { DemoUser } from '../features/auth/types'
 import { lazyPage } from '../shared/lib/lazyPage'
 import RouteFallback from '../shared/ui/RouteFallback'
+import { useIsDesktop } from '../shared/hooks/useIsDesktop'
 import LoginPage from '../features/auth/LoginPage'
 import ConsentGate from '../features/auth/ConsentGate'
 import TodayPage from '../features/today/TodayPage'
+import SettingsSplit, { SettingsIndex } from '../features/profile/SettingsSplit'
 
 // ── 分頁各自一包，用到才抓 ──
 //
@@ -60,6 +62,7 @@ const NotificationCenterPage = pages.notifications.Page
 
 function App() {
   const navigate = useNavigate()
+  const isDesktop = useIsDesktop()
   const location = useLocation()
   const { user, authenticate, logout } = useAuth()
   const { totalUnread } = useChatRealtime()
@@ -177,6 +180,7 @@ function App() {
   return (
     <>
       <main className="app-shell">
+        {isDesktop && <BottomNav activePage={activePage} onChange={setActivePage} chatUnread={totalUnread} />}
         {/* 底部導覽在 Suspense 外面：某一頁的程式碼還在路上時，導覽列照樣在、照樣能按 */}
         <Suspense fallback={<RouteFallback />}>
         <Routes>
@@ -192,16 +196,21 @@ function App() {
           {/* <Route path="/tasks" element={<TasksPage />} /> 任務功能暫時下架（後端保留） */}
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/account" element={<AccountCenterPage />} />
-          <Route path="/security" element={<SecurityCenterPage />} />
-          <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
-          <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
-          <Route path="/settings/feedback" element={<FeedbackPage />} />
+          {/* 設定與子頁：電腦版是「左設定列表＋右子頁」雙欄，手機版透傳、跟以前一樣（UI 電腦版規格 4.7） */}
+          <Route element={<SettingsSplit SettingsPage={SettingsPage} />}>
+            <Route path="/settings" element={<SettingsIndex SettingsPage={SettingsPage} />} />
+            <Route path="/account" element={<AccountCenterPage />} />
+            <Route path="/security" element={<SecurityCenterPage />} />
+            <Route path="/settings/privacy" element={<PrivacySettingsPage />} />
+            <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
+            <Route path="/settings/feedback" element={<FeedbackPage />} />
+          </Route>
           <Route path="/notifications" element={<NotificationCenterPage />} />
         </Routes>
         </Suspense>
-        {!isDetail && <BottomNav activePage={activePage} onChange={setActivePage} chatUnread={totalUnread} />}
+        {/* 手機在發文、搜尋頁藏起底部分頁列；電腦版的左側導覽一律保留（UI 電腦版規格 4.4）。
+            電腦版的導覽渲染在內容前面（見 <main> 開頭），鍵盤 Tab 先到導覽；這裡只剩手機版 */}
+        {!isDesktop && !isDetail && <BottomNav activePage={activePage} onChange={setActivePage} chatUnread={totalUnread} />}
       </main>
       {mode === 'night' && <GlobalNightEffects />}
       <ThemeTransitionOverlay />

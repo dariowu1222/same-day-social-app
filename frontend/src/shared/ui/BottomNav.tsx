@@ -1,7 +1,10 @@
-import { LogOut, MessageSquare, Sun, Trees, User } from 'lucide-react'
+import { LogOut, MessageSquare, PenLine, Sun, Trees, User } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../features/auth/AuthContext'
 import { useIsDesktop } from '../hooks/useIsDesktop'
 import BrandMark from './BrandMark'
+import MoodFace from '../../features/today/MoodFace'
+import { useTodayMood } from '../../features/today/todayMood'
 
 export type PageKey = 'today' | 'rant' | 'chat' | 'profile'
 
@@ -26,6 +29,8 @@ export default function BottomNav({ activePage, onChange, chatUnread = 0 }: Prop
   // 手機版維持底部橫條，以下兩區塊連 DOM 都不會產生。
   const isDesktop = useIsDesktop()
   const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const todayMood = useTodayMood(isDesktop ? user?.userId : undefined)
 
   return (
     <nav className="bottom-nav" aria-label="主要導覽">
@@ -58,6 +63,36 @@ export default function BottomNav({ activePage, onChange, chatUnread = 0 }: Prop
             </button>
         )
       })}
+
+      {/* 電腦版：「說說看」常駐在導覽下方，「今天的你」小卡（UI 電腦版規格 12.3）。手機版沒有這兩塊 */}
+      {isDesktop && user && (
+        <>
+          <button type="button" className="keycap-btn nav-compose" onClick={() => navigate('/rant/new')}>
+            <PenLine size={22} strokeWidth={2.2} aria-hidden="true" />
+            說說看
+          </button>
+          <section className="nav-mood" aria-label="今天的你">
+            <p className="nav-mood-label">今天的你</p>
+            {todayMood ? (
+              <>
+                <div className="nav-mood-row">
+                  <MoodFace kind={todayMood.key} />
+                  <div className="nav-mood-text">
+                    <strong className="nav-mood-title">{todayMood.label}</strong>
+                    <span className="nav-mood-sub">{todayMood.helper}</span>
+                  </div>
+                </div>
+                <button type="button" className="nav-mood-change" onClick={() => onChange('today')}>換一個心情 ›</button>
+              </>
+            ) : (
+              <>
+                <p className="nav-mood-empty">今天過得怎麼樣</p>
+                <button type="button" className="nav-mood-write" onClick={() => onChange('today')}>寫下今天</button>
+              </>
+            )}
+          </section>
+        </>
+      )}
 
       {isDesktop && user && (
         <div className="nav-user">

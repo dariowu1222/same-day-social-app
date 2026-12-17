@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, type ReactNode } from "react"
 import { Plus, X, Check, LocateFixed, Bell, Settings, ChevronRight } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
@@ -15,6 +15,7 @@ import {
 } from "./profileFields"
 import { locateMyArea } from "../../shared/geo/locate"
 import { locateFailureCopy } from "./locationCopy"
+import { useIsDesktop } from "../../shared/hooks/useIsDesktop"
 
 const INTEREST_OPTIONS = [
   "咖啡", "散步", "電影", "音樂", "閱讀", "料理",
@@ -188,6 +189,31 @@ function MeAvatar() {
   )
 }
 
+/** 電腦版右欄展開卡的一列：欄名＋值；沒填的顯示「還沒填」 */
+function DeskKv({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <dt>{label}</dt>
+      <dd className={value ? undefined : 'is-empty'}>{value || '還沒填'}</dd>
+    </>
+  )
+}
+
+/** 電腦版右欄的展開卡：卡頭（標題＋「編輯」），下面直接列出目前填的內容，不用點進去才看得到 */
+function DeskSection({ title, note, onEdit, children }: {
+  title: string; note?: string; onEdit: () => void; children: ReactNode
+}) {
+  return (
+    <section className="me-desk-sect">
+      <header className="me-desk-sect-head">
+        <h2>{title}{note && <em>{note}</em>}</h2>
+        <button type="button" onClick={onEdit}>編輯</button>
+      </header>
+      <dl className="me-desk-kv">{children}</dl>
+    </section>
+  )
+}
+
 function SectionRow({ title, desc, onClick }: { title: string; desc: string; onClick: () => void }) {
   return (
     <button className="me-row" type="button" onClick={onClick}>
@@ -242,6 +268,7 @@ export default function ProfilePage() {
   const [section, setSection] = useState<Section>(null)
   const isEditing = section !== null
   const navigate = useNavigate()
+  const isDesktop = useIsDesktop()
   const [toast, setToast] = useState('')
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -469,7 +496,83 @@ export default function ProfilePage() {
         </header>
       )}
 
-      {section === null && (
+      {/* 電腦版總覽（UI 電腦版規格 12.8）：左邊是別人看到的你，右邊三張卡直接展開目前填的內容。
+          不放 Email 與完整生日——預覽卡只出現別人本來就看得到的年齡、星座、縣市 */}
+      {section === null && isDesktop && (
+        <>
+          <section className="me-desk-preview" aria-label="別人看到的你">
+            <div className={`me-desk-photo${photos[0] ? ' has-photo' : ''}`}>
+              {photos[0] ? (
+                <img src={photos[0]} alt="" />
+              ) : (
+                <>
+                  <span className="me-desk-photo-face"><MeAvatar /></span>
+                  {!loading && (
+                    <>
+                      <button
+                        className="keycap-btn me-desk-photo-add"
+                        type="button"
+                        onClick={() => { openSection('photos'); fileInputRef.current?.click() }}
+                      >
+                        加照片
+                      </button>
+                      <small>放一張，別人比較容易記得你</small>
+                    </>
+                  )}
+                </>
+              )}
+              <button className="me-desk-photo-peek" type="button" onClick={() => setShowPreview(true)}>預覽</button>
+              {photos.length > 0 && (
+                <button className="me-desk-photo-edit" type="button" onClick={() => openSection('photos')}>
+                  照片 {photos.length} 張 · 編輯
+                </button>
+              )}
+            </div>
+            <div className="me-desk-info">
+              <b className="me-desk-name">{nickname || user.nickname}</b>
+              {meta && <p className="me-desk-meta">{meta}</p>}
+              {loading ? (
+                <div className="profile-loading-bar" />
+              ) : (
+                <p className={`me-desk-bio${bio ? '' : ' is-empty'}`}>{bio || '還沒寫自我介紹'}</p>
+              )}
+              {interestTags.length > 0 && (
+                <div className="me-tags">
+                  {interestTags.map(tag => <span key={tag}>{tag}</span>)}
+                </div>
+              )}
+            </div>
+          </section>
+
+          <div className="me-desk-sects">
+            <DeskSection title="基本資料" note="只有你看得到" onEdit={() => openSection('basic')}>
+              <DeskKv label="暱稱" value={nickname || user.nickname} />
+              <DeskKv label="生日" value={birthday} />
+              <DeskKv label="性別" value={genderLabel(gender)} />
+              <DeskKv label="所在縣市" value={locationArea} />
+            </DeskSection>
+            <DeskSection title="關於我" onEdit={() => openSection('about')}>
+              <DeskKv label="自我介紹" value={bio} />
+              <DeskKv label="興趣" value={interestTags.join('、')} />
+              <DeskKv label="個性" value={personalityTags.join('、')} />
+              <DeskKv label="外貌" value={appearanceTags.join('、')} />
+              {occupation && <DeskKv label="職業" value={occupation} />}
+              {school && <DeskKv label="學校" value={school} />}
+            </DeskSection>
+            <DeskSection title="配對偏好" onEdit={() => openSection('prefs')}>
+              <DeskKv label="想認識" value={lookingFor} />
+              <DeskKv label="交友目的" value={datingGoal} />
+              <DeskKv label="年齡" value={ageTouched ? `${ageMin}–${ageMax} 歲` : ''} />
+              <DeskKv
+                label="距離"
+                value={distanceMode === 'area' ? preferredArea : (distanceKm ? `${distanceKm} 公里內` : '')}
+              />
+            </DeskSection>
+          </div>
+        </>
+      )}
+
+      {section === null && !isDesktop && (
         <>
           <p className="me-label">別人看到的你</p>
           <section className="me-card">

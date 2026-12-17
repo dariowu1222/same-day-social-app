@@ -17,6 +17,9 @@ import { ApiError } from '../../shared/api/httpClient'
 import { useChatRealtime } from './ChatRealtimeContext'
 import { enablePush } from '../../shared/push/push'
 import { readChatCache, writeChatCache } from './chatCache'
+import { useIsDesktop } from '../../shared/hooks/useIsDesktop'
+import { useEscapeKey } from '../../shared/hooks/useEscapeKey'
+import BrandMark from '../../shared/ui/BrandMark'
 
 export default function ChatPage() {
   const { user } = useAuth()
@@ -32,6 +35,7 @@ export default function ChatPage() {
   // 「App 已經停在聊天頁時點推播通知」——元件不重新掛載，?room= 就被忽略了。
   // 由網址驅動還順便拿到：重新整理不會掉出房間、網址可以直接分享。
   const [searchParams, setSearchParams] = useSearchParams()
+  const isDesktop = useIsDesktop()
   // 格式不對的 ?room= 一律當成沒帶。
   //
   // searchParams.get 會把 %2F、%2E%2E、%3F 解碼回來，所以
@@ -73,6 +77,8 @@ export default function ChatPage() {
   const [menuRoomId, setMenuRoomId] = useState<string | null>(null)
   // 離開類動作的二次確認，與房內用同一套措辭與樣式
   const [confirm, setConfirm] = useState<{ title: string; desc: string; onYes: () => void } | null>(null)
+  const closeConfirm = useCallback(() => setConfirm(null), [])
+  useEscapeKey(confirm != null, closeConfirm)
   // 列表頁的檢舉：選完原因真的送出之後，才補記房號給後台
   const [listReport, setListReport] = useState<{ roomId: string; userId: string } | null>(null)
   const listReportedRef = useRef(false)
@@ -503,7 +509,9 @@ export default function ChatPage() {
 
   if (!user) return null
 
-  if (activeRoom) {
+  // 電腦版是「左清單＋右聊天室」雙欄（UI 電腦版規格 4.5）；手機版照舊三選一：聊天室、列表、空頁。
+  // 下面先把聊天室與列表各自組好，最後再依版型決定怎麼擺。
+  const roomView = activeRoom ? (() => {
     const otherUserId = activeRoom.userIds.find((id) => id !== user.userId) ?? activeRoom.id
     return (
       <>
@@ -539,10 +547,9 @@ export default function ChatPage() {
       {toast && <div className="cr-toast" role="status">{toast}</div>}
       </>
     )
-  }
+  })() : null
 
-  if (rooms.length > 0) {
-    return (
+  const listView = rooms.length > 0 ? (
       <div className="page chat-list-page">
         <header className="chat-list-header">
           <h1>聊天</h1>
@@ -575,6 +582,7 @@ export default function ChatPage() {
                     key={summary.room.id}
                     summary={summary}
                     onOpen={setActiveRoomId}
+                    active={summary.room.id === activeRoomId}
                     highlight={query}
                     menuOpen={menuRoomId === summary.room.id}
                     onToggleMenu={setMenuRoomId}
@@ -595,6 +603,7 @@ export default function ChatPage() {
                   key={summary.room.id}
                   summary={summary}
                   onOpen={setActiveRoomId}
+                  active={summary.room.id === activeRoomId}
                   menuOpen={menuRoomId === summary.room.id}
                   onToggleMenu={setMenuRoomId}
                   onAction={handleRoomAction}
@@ -650,8 +659,25 @@ export default function ChatPage() {
           />
         )}
       </div>
+  ) : null
+
+  if (isDesktop && listView) {
+    return (
+      <div className="page chat-split-page">
+        {listView}
+        <section className="chat-split-room">
+          {roomView ?? (
+            <div className="desk-empty-pane">
+              <span className="desk-empty-mark" aria-hidden="true"><BrandMark /></span>
+              <p>選一段對話，慢慢說就好</p>
+            </div>
+          )}
+        </section>
+      </div>
     )
   }
+  if (roomView) return roomView
+  if (listView) return listView
 
   return (
     <div className="page chat-empty-page">
@@ -703,6 +729,8 @@ type RoomAction = 'pin' | 'leave' | 'report'
 type CardProps = {
   summary: ChatSummary
   onOpen: (roomId: string) => void
+  /** 電腦版雙欄：右欄正在看的那一間（手機版列表跟聊天室不會同時出現，永遠是 false） */
+  active?: boolean
   highlight?: string
   menuOpen: boolean
   onToggleMenu: (roomId: string | null) => void
@@ -716,7 +744,7 @@ type CardProps = {
  */
 const MENU_HEIGHT = 164
 
-function ChatCard({ summary, onOpen, highlight, menuOpen, onToggleMenu, onAction }: CardProps) {
+function ChatCard({ summary, onOpen, active = false, highlight, menuOpen, onToggleMenu, onAction }: CardProps) {
   const cardRef = useRef<HTMLDivElement>(null)
   const [dropUp, setDropUp] = useState(false)
 
@@ -759,7 +787,7 @@ function ChatCard({ summary, onOpen, highlight, menuOpen, onToggleMenu, onAction
   // 外層從 button 改成 div：裡面要再放一顆 ⋮ 按鈕，互動元素不能巢狀
   // （巢狀的點擊目標在螢幕閱讀器與觸控裝置上行為都不可預期）。
   return (
-    <div className={`chat-list-card${menuOpen ? ' menu-open' : ''}`} ref={cardRef}>
+    <div className={`chat-list-card${menuOpen ? ' menu-open' : ''}${active ? ' is-active' : ''}`} ref={cardRef}>
       <button className="chat-card-open" type="button" onClick={() => onOpen(summary.room.id)}>
         <Avatar photo={summary.avatarPhoto} seed={summary.otherUserId} className="chat-avatar" />
         <span className="chat-card-main">
