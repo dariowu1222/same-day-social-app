@@ -16,9 +16,24 @@ public sealed class AiAnalyzerOptions
     /// <summary>
     /// 用 OpenAI 最便宜的那一顆。這是抽取／分類，不需要推理深度，
     /// 模型等級拉高對標籤品質幾乎沒有幫助，只是把每則的成本乘上去。
-    /// gpt-5-nano 是目前官方價目表上輸入與輸出都最低的（$0.05 / $0.40 每百萬 token）。
+    /// gpt-6-luna 是官方價目表上輸入單價最低的文字模型（$0.10 / $0.50 每百萬 token）。
+    ///
+    /// 模型會被停用：原本的 gpt-5-nano 在 2026-12-11 下架，之後每一次呼叫都回 404。
+    /// 使用者看不到錯誤（會退回關鍵字分析），只有 ai_usage_logs 裡 status=ERROR 看得出來，
+    /// 所以換模型的時候要實際打一次確認，不要只改字串。
+    /// 停用時程：https://platform.openai.com/docs/deprecations
     /// </summary>
-    public string Model { get; set; } = "gpt-5-nano";
+    public string Model { get; set; } = "gpt-6-luna";
+
+    /// <summary>
+    /// 思考深度。這是分類任務，不需要思考，所以給模型收的最低一級。
+    ///
+    /// 這個值跟著模型走：gpt-5 系列的最低一級叫 minimal，gpt-6 系列不收 minimal
+    /// （回 400），最低一級叫 none。填錯不會讓使用者看到錯誤，只會每一則都退回
+    /// 關鍵字分析，所以換 Ai__Model 的時候要連這個一起確認。留空就不送，用模型的預設值，
+    /// 那只會變貴變慢，不會壞。
+    /// </summary>
+    public string? ReasoningEffort { get; set; } = "none";
 
     /// <summary>單次呼叫的逾時。逾時就放棄，保留關鍵字分析的結果。</summary>
     public int TimeoutSeconds { get; set; } = 20;
@@ -32,11 +47,11 @@ public sealed class AiAnalyzerOptions
     public string? SystemPromptOverride { get; set; }
 
     // 每百萬 token 的單價（美元），只用來把 log 裡的成本換算出來，不影響任何行為。
-    // 預設是 gpt-5-nano 的牌價；換模型或對方調價時記得一起改，不然 log 會說謊。
+    // 預設是 gpt-6-luna 的牌價；換模型或對方調價時記得一起改，不然 log 會說謊。
     // 真正的帳單以 https://platform.openai.com/usage 為準。
-    public decimal InputPricePerMTok { get; set; } = 0.05m;
-    public decimal CachedInputPricePerMTok { get; set; } = 0.005m;
-    public decimal OutputPricePerMTok { get; set; } = 0.40m;
+    public decimal InputPricePerMTok { get; set; } = 0.10m;
+    public decimal CachedInputPricePerMTok { get; set; } = 0.01m;
+    public decimal OutputPricePerMTok { get; set; } = 0.50m;
 }
 
 /// <summary>
@@ -171,9 +186,12 @@ public sealed class AiTodayAnalyzer
 #pragma warning disable OPENAI001
     private ChatCompletionOptions BuildRequestOptions() => new()
     {
-        // 這是分類任務，不需要思考。gpt-5 系列的 reasoning token 是算輸出價的，
-        // 預設 medium 會把每則成本墊高一個量級，所以壓到最低。
-        ReasoningEffortLevel = ChatReasoningEffortLevel.Minimal,
+        // 這是分類任務，不需要思考。reasoning token 是算輸出價的，
+        // 預設 medium 會把每則成本墊高一個量級，所以壓到最低（見 AiAnalyzerOptions.ReasoningEffort）。
+        // 用字串建而不是 SDK 的常數：最低一級的名字每一代模型不一樣。
+        ReasoningEffortLevel = string.IsNullOrWhiteSpace(options.ReasoningEffort)
+            ? null
+            : new ChatReasoningEffortLevel(options.ReasoningEffort.Trim()),
 
         // 對推理模型來說這個上限含 reasoning token。設太小會被截斷成半截 JSON，
         // 反而解析失敗；設大不會多花錢（只付實際用掉的），所以寬鬆給。
