@@ -9,6 +9,9 @@ public sealed class JsonStorageService
     private readonly JsonSerializerOptions jsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        // 欄位改過 JSON 名稱之後（例如 RantPost 的 hashTags → hashtags），
+        // 磁碟上的舊檔還是舊寫法。讀的時候不分大小寫，舊資料才不會少一欄。
+        PropertyNameCaseInsensitive = true,
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() }
     };
