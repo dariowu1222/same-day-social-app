@@ -40,6 +40,16 @@ public sealed class RantPost
     public string Content { get; set; } = "";
     public RantMode Mode { get; set; } = RantMode.JUST_SAYING;
     public List<EmotionTag> EmotionTags { get; set; } = [];
+    /// <summary>
+    /// JSON 欄位名固定成 hashtags。
+    ///
+    /// 預設的 camelCase 會把 HashTags 轉成 hashTags，而前端從頭到尾讀的都是 hashtags——
+    /// 標籤存得進資料庫，卻沒有一個畫面顯示得出來，用標籤搜尋也對不到。
+    /// 改在這裡而不是改前端，是因為已經裝在手機上的版本讀的也是 hashtags，
+    /// 後端一部署它們就看得到，不必等 App 更新。
+    /// 寫入不受影響：CreateRantRequest 綁定時不分大小寫。
+    /// </summary>
+    [JsonPropertyName("hashtags")]
     public List<string> HashTags { get; set; } = [];
     // 多圖：貼文可帶多張圖片（Threads 風）。ImageUrl 保留為第一張，維持舊資料/舊前端相容。
     // 存的是物件儲存的公開 URL（非 data URL），DB 欄位仍為 image_data_urls 等歷史名稱。

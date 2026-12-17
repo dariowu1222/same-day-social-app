@@ -892,6 +892,9 @@ function formatMessagePreview(message: ChatMessage | undefined, currentUserId: s
   if (!message) return '還沒開始聊天'
   const content = message.content.trim()
   const who = message.senderId === currentUserId ? '你' : otherName
+  // 收回的訊息內容是空字串。不先擋，就會一路掉到最下面那句「還沒開始聊天」，
+  // 明明聊過的房間在列表上看起來像從沒講過話。
+  if (message.isRecalled) return `${who}收回了一則訊息`
   if (content === '[sticker]') return `${who}傳了一張貼圖`
   // 圖片訊息內容是 data URL 或圖片網址，預覽不顯示原始字串，改成「XX傳了一張圖片」
   if (content === '[image]' || isImagePreview(content)) {

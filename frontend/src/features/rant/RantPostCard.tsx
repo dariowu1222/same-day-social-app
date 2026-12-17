@@ -399,6 +399,13 @@ export default function RantPostCard({
                   value={replyText}
                   onChange={(e) => onReplyTextChange(e.target.value)}
                   onFocus={armHint}
+                  onKeyDown={(e) => {
+                    // 跟聊天室一樣按 Enter 送出。選字中的 Enter 是「確定這個字」，不算
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && canReply) {
+                      e.preventDefault()
+                      void handleReply()
+                    }
+                  }}
                   placeholder={replyTarget ? `回覆 @${replyTarget.nickname}…` : placeholder}
                   autoFocus={focusOnOpen}
                 />

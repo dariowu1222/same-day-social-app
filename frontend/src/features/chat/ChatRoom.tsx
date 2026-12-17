@@ -557,7 +557,8 @@ export default function ChatRoom({
                   onTouchEnd={clearPress}
                   onTouchMove={clearPress}
                 >
-                  {row.message.quotedContent && (
+                  {/* 收回之後只留「訊息已收回」，不再帶著當初引用的那一句 */}
+                  {row.message.quotedContent && !row.message.isRecalled && (
                     <div className={`cr-quote-block${row.isOut ? ' out' : ''}`}>
                       <span className="cr-quote-block-name">{quotedName(row.message)}</span>
                       <span className="cr-quote-block-text">{quotePreview(row.message.quotedContent)}</span>
@@ -714,7 +715,9 @@ export default function ChatRoom({
 
       {/* 更多選單 action sheet */}
       <div className={`cr-menu-mask${menuOpen ? ' show' : ''}`} onClick={() => setMenuOpen(false)} />
-      <div className={`cr-menu-sheet${menuOpen ? ' show' : ''}`} role="dialog" aria-label="更多選項">
+      {/* 收起來的時候只是滑到畫面外，按鈕都還在。不加 inert 的話，用鍵盤 Tab 會走進這些
+          看不見的按鈕，按下 Enter 就是「離開並封鎖對方」或「檢舉對方」。 */}
+      <div className={`cr-menu-sheet${menuOpen ? ' show' : ''}`} role="dialog" aria-label="更多選項" inert={!menuOpen}>
         <div className="cr-menu-grip" />
         <div className="cr-menu-section-label">互動 / 設定</div>
         <button className="cr-menu-item" type="button" onClick={openProfile}>

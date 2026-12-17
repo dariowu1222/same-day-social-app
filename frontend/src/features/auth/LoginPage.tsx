@@ -525,7 +525,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
       }
       if (password !== confirmPassword) {
         setConfirmPasswordError('密碼不一致，請重新確認')
-        throw new Error('兩次輸入的密碼不一致')
+        throw new Error('密碼不一致，請重新確認')
       }
 
       const result = await registerAccount({
@@ -582,7 +582,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
       }
       if (newPassword !== confirmPassword) {
         setConfirmPasswordError('密碼不一致，請重新確認')
-        throw new Error('兩次輸入的密碼不一致')
+        throw new Error('密碼不一致，請重新確認')
       }
       const user = await confirmPasswordReset({
         email,
@@ -691,7 +691,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
 
   if (mode === 'forgot') {
     return (
-      <AuthFrame variant="warm" onBack={() => setMode('login')}>
+      <AuthFrame variant="warm" onBack={() => { resetStatus(); setMode('login') }}>
         <section className="auth-title-block">
           <h1>忘記密碼</h1>
           <p>{getForgotDescription(forgotStep)}</p>
@@ -785,7 +785,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
 
         <p className="auth-switch">
           想起密碼了？
-          <button type="button" onClick={() => setMode('login')}>
+          <button type="button" onClick={() => { resetStatus(); setMode('login') }}>
             返回登入
           </button>
         </p>
@@ -814,7 +814,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
 
   if (mode === 'register') {
     return (
-      <AuthFrame variant="clean" onBack={() => setMode('login')}>
+      <AuthFrame variant="clean" onBack={() => { resetStatus(); setMode('login') }}>
         <section className="register-heading">
           <h1>建立帳號</h1>
           <p>填好下面幾項就能開始</p>
@@ -949,7 +949,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
 
         <p className="auth-switch">
           已經有帳號了？
-          <button type="button" onClick={() => setMode('login')}>
+          <button type="button" onClick={() => { resetStatus(); setMode('login') }}>
             立即登入
           </button>
         </p>
