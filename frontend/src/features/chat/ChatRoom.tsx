@@ -562,7 +562,8 @@ export default function ChatRoom({
                   onTouchEnd={clearPress}
                   onTouchMove={clearPress}
                 >
-                  {row.message.quotedContent && (
+                  {/* 收回之後只留「訊息已收回」，不再帶著當初引用的那一句 */}
+                  {row.message.quotedContent && !row.message.isRecalled && (
                     <div className={`cr-quote-block${row.isOut ? ' out' : ''}`}>
                       <span className="cr-quote-block-name">{quotedName(row.message)}</span>
                       <span className="cr-quote-block-text">{quotePreview(row.message.quotedContent)}</span>
@@ -658,10 +659,16 @@ export default function ChatRoom({
                 我們的審查人員正在進行審核，在那之前暫時不能傳送訊息，請見諒。先前的訊息都還在，可以回頭看
               </p>
             </>
+          ) : peerState === 'DELETED' ? (
+            // 對方自己刪了帳號。說「已經離開」就好，不說原因、不說還能不能回來
+            // （30 天寬限期內他可能復原，到時這塊自然消失）
+            <>
+              <p className="cr-frozen-title">對方已經離開同頻</p>
+              <p className="cr-frozen-desc">先前的訊息還看得到，只是不能再傳送了</p>
+            </>
           ) : peerState != null ? (
-            // 封鎖與註銷沒有人在審，不能跟著說「審核中」——那是騙人的。
-            // 兩者合用一句：註銷是當事人自己的決定，不該對外說明；
-            // 封鎖則沒有必要把處置結果公告給他的聊天對象。
+            // 封鎖沒有人在審，不能跟著說「審核中」——那是騙人的；
+            // 也沒有必要把處置結果公告給他的聊天對象。
             <>
               <p className="cr-frozen-title">這個帳號已經無法使用</p>
               <p className="cr-frozen-desc">先前的訊息都還在，可以回頭看，只是不能再傳送了</p>
@@ -713,7 +720,9 @@ export default function ChatRoom({
 
       {/* 更多選單 action sheet */}
       <div className={`cr-menu-mask${menuOpen ? ' show' : ''}`} onClick={() => setMenuOpen(false)} />
-      <div className={`cr-menu-sheet${menuOpen ? ' show' : ''}`} role="dialog" aria-label="更多選項">
+      {/* 收起來的時候只是滑到畫面外，按鈕都還在。不加 inert 的話，用鍵盤 Tab 會走進這些
+          看不見的按鈕，按下 Enter 就是「離開並封鎖對方」或「檢舉對方」。 */}
+      <div className={`cr-menu-sheet${menuOpen ? ' show' : ''}`} role="dialog" aria-label="更多選項" inert={!menuOpen}>
         <div className="cr-menu-grip" />
         <div className="cr-menu-section-label">互動 / 設定</div>
         <button className="cr-menu-item" type="button" onClick={openProfile}>

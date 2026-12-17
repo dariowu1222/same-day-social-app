@@ -28,6 +28,21 @@ public sealed class MatchService
     /// </summary>
     private const int SteadySlotsWhenLow = 3;
 
+    /// <summary>
+    /// 「最近有來」的兩條線：一週內、一個月內。牌堆先排一週內出現過的人，
+    /// 再排一個月內的，最後才是更久沒出現或從來沒有紀錄的人；同一層裡才比分數。
+    ///
+    /// 為什麼分層而不是加分：右滑一個三個月沒打開 App 的人，結果只有石沉大海，
+    /// 契合度再高也一樣。而加分的話，分數夠高的人照樣會壓過真的在線上的人。
+    ///
+    /// 為什麼不直接濾掉：候選池還小，濾掉等於把牌堆清空。久沒出現的人排在後面補位，
+    /// 有人可滑的時候輪不到他們，沒人可滑的時候牌堆也不會是空的。
+    ///
+    /// 30 天跟左滑冷卻、聊天室閒置到期是同一個長度，三者講的都是「多久算離開」。
+    /// </summary>
+    private const int FreshDays = 7;
+    private const int RecentDays = 30;
+
     private readonly JsonStorageService storage;
     private readonly AppDbContext? db;
     private readonly NotificationService? notifications;
@@ -119,7 +134,7 @@ public sealed class MatchService
         // 明明設了 25–30 卻跑出 33 歲的人，結論是偏好設定沒有用。
         // BuildDeck 不只是 Take(DeckSize)：使用者今天情緒吃力時會保留幾張
         // 給看起來還有餘裕的人，避免整副牌變成一面負面的鏡子。
-        var deck = BuildDeck(RankCandidates(pool, current, latestEntries, me), TraitsOf(current, me));
+        var deck = BuildDeck(RankCandidates(pool, current, latestEntries, me, now), TraitsOf(current, me));
         if (deck.Count == 0) return [];
 
         // 卡片上要顯示的完整資料（照片、自我介紹、個性……）只為這幾張讀。
@@ -183,6 +198,7 @@ public sealed class MatchService
             LocationArea = u.LocationArea,
             InterestTags = u.InterestTags,
             ValueTags = u.ValueTags,
+            LastActiveAt = u.LastActiveAt,
         });
     }
 
@@ -218,6 +234,7 @@ public sealed class MatchService
         public string? LocationArea { get; init; }
         public string[] InterestTags { get; init; } = [];
         public string[] ValueTags { get; init; } = [];
+        public DateTimeOffset? LastActiveAt { get; init; }
 
         /// <summary>
         /// 跟 RecordMapper.ToDomain 同一種解析：不分大小寫，認不得的值當 ACTIVE。
@@ -240,6 +257,7 @@ public sealed class MatchService
             ValueTags = ValueTags.ToList(),
             Status = AccountStatus,
             SuspendedUntil = SuspendedUntil,
+            LastActiveAt = LastActiveAt,
         };
     }
 
@@ -280,7 +298,7 @@ public sealed class MatchService
                         && !excluded.Contains(x.Id))
             .ToList();
 
-        var deck = BuildDeck(RankCandidates(pool, current, latestEntries, me), TraitsOf(current, me));
+        var deck = BuildDeck(RankCandidates(pool, current, latestEntries, me, now), TraitsOf(current, me));
         return ApplyDisplayScore(MaterializeDeck(userId, current, deck, users));
     }
 
@@ -576,6 +594,10 @@ public sealed class MatchService
                 "有人和你一樣按下了同頻，開始聊聊吧",
                 "chat",
                 roomId);
+
+            // 按下同頻的這個人就在畫面前，會直接看到配對成功；另一個人多半不在。
+            // 時間取在通知寫入之後：彙總推播靠「通知的時間不晚於這個時間」判斷已經即時推過。
+            services.GetService<InstantPushQueue>()?.Matched(otherUserId, roomId, DateTimeOffset.UtcNow);
         }
 
         return new LikeResult(match, true, roomId, limitReached);
@@ -642,7 +664,35 @@ public sealed class MatchService
     /// Entry 可能為 null：沒發過今日的人一樣要能被配到，那時只剩個人資料可比。
     /// </summary>
     private sealed record Candidate(
-        string UserId, TodayEntry? Entry, int Score, MatchType Type, List<string> SharedTags);
+        string UserId, TodayEntry? Entry, int Score, MatchType Type, List<string> SharedTags)
+    {
+        /// <summary>多久沒出現：0 一週內、1 一個月內、2 更久或沒有紀錄（見 RecencyTier）。</summary>
+        public int Tier { get; init; }
+    }
+
+    /// <summary>
+    /// 牌堆的順序：先看多久沒出現，同一層裡才比分數。
+    /// RankCandidates 與 BuildDeck 都走這裡，兩邊各寫一份的話遲早會排出不一樣的順序。
+    /// </summary>
+    private static IOrderedEnumerable<Candidate> InDeckOrder(IEnumerable<Candidate> candidates)
+        => candidates.OrderBy(c => c.Tier).ThenByDescending(c => c.Score);
+
+    /// <summary>
+    /// 這個人多久沒出現。
+    ///
+    /// 「出現」取兩個訊號裡比較新的那個：最後活躍時間，以及最新一則今日的時間。
+    /// 後者是為了開始記錄活躍時間之前的資料——那時候 last_active_at 全部是空的，
+    /// 但有寫今日的人確實來過。兩個都沒有就歸在最後一層，不猜。
+    /// </summary>
+    private static int RecencyTier(User candidate, TodayEntry? entry, DateTimeOffset now)
+    {
+        var seenAt = candidate.LastActiveAt;
+        if (entry != null && (seenAt == null || entry.CreatedAt > seenAt)) seenAt = entry.CreatedAt;
+        if (seenAt == null) return 2;
+
+        var days = (now - seenAt.Value).TotalDays;
+        return days <= FreshDays ? 0 : days <= RecentDays ? 1 : 2;
+    }
 
     /// <summary>
     /// 算分素材。興趣與價值觀本來就是長期的，沒發今日就退回個人資料；
@@ -713,7 +763,7 @@ public sealed class MatchService
     }
 
     /// <summary>
-    /// 組牌堆。平常就是照分數取前 DeckSize 張。
+    /// 組牌堆。平常就是照順序取前 DeckSize 張（順序見 InDeckOrder：先看多久沒出現，再比分數）。
     ///
     /// 但使用者今天情緒吃力時，保留幾張給「看起來還有餘裕」的人。
     /// 原因是情緒交集每個 +10、回應方式最多 +15，兩個都低落的人會被這兩項
@@ -723,7 +773,7 @@ public sealed class MatchService
     /// 刻意不挑「最開心」的人：HAPPY／EXCITED 推給正在低谷的人，常見的反應
     /// 不是被療癒而是「全世界只有我這樣」。這裡要的是平穩、不是高昂。
     ///
-    /// 保留席照原本的分數排回去，不固定插在最前面——它是摻進去的，不是推薦。
+    /// 保留席照原本的順序排回去，不固定插在最前面——它是摻進去的，不是推薦。
     /// 湊不到人就讓位，牌堆不會因此變短。
     /// </summary>
     private static List<Candidate> BuildDeck(List<Candidate> ranked, Traits mine)
@@ -746,22 +796,22 @@ public sealed class MatchService
             chosen.Add(c);
         }
 
-        return chosen.OrderByDescending(c => c.Score).ToList();
+        return InDeckOrder(chosen).ToList();
     }
 
     private static List<Candidate> RankCandidates(
-        List<User> pool, TodayEntry? current, Dictionary<string, TodayEntry> latestEntries, User? me)
+        List<User> pool, TodayEntry? current, Dictionary<string, TodayEntry> latestEntries, User? me,
+        DateTimeOffset now)
     {
         var mine = TraitsOf(current, me);
 
-        return pool
+        return InDeckOrder(pool
             .Where(candidate => MatchesPreferences(me, candidate))
             .Select(candidate =>
             {
                 latestEntries.TryGetValue(candidate.Id, out var entry);
-                return ScoreCandidate(mine, candidate, entry);
-            })
-            .OrderByDescending(x => x.Score)
+                return ScoreCandidate(mine, candidate, entry) with { Tier = RecencyTier(candidate, entry, now) };
+            }))
             .ToList();
     }
 
@@ -1068,7 +1118,8 @@ public sealed class MatchService
     private static string LabelOf(EventType type) =>
         EventLabels.TryGetValue(type, out var label) ? label : type.ToString();
 
-    private static string BuildReason(TodayEntry? current, MatchType type)
+    // BuildReason／BuildIcebreaker 開成 internal 是為了讓測試能把每一種組合掃過一遍。
+    internal static string BuildReason(TodayEntry? current, MatchType type)
     {
         return type switch
         {
@@ -1078,21 +1129,26 @@ public sealed class MatchService
             MatchType.SAME_INTEREST => "你們今天提到相近的興趣，可以從一件小事慢慢聊起",
             MatchType.COMPLEMENTARY => "你們期待的回應方式相容，適合低壓地互相聽聽看",
             MatchType.SAME_EMOTION => "事件不一定相同，但你們今天的情緒很接近",
-            _ => "你們適合同步完成一個小任務，用低壓方式慢慢認識"
+            // 走到這裡的是 TASK_COMPATIBLE：事件、興趣、回應方式、情緒都沒有對上。
+            // 以前這句推薦兩個人「一起完成一個小任務」，但任務功能已經下架，
+            // 卡片上寫著一個找不到入口的東西。現在照實說：你們今天不太一樣。
+            _ => "你們今天遇到的事不太一樣，也許正好能聽聽不同的一天"
         };
     }
 
-    private static string BuildIcebreaker(TodayEntry? current, MatchType type)
+    internal static string BuildIcebreaker(TodayEntry? current, MatchType type)
     {
         return type switch
         {
             MatchType.SAME_EVENT when current?.EventType == EventType.WORK_STRESS => "你今天也是那種明明很努力，卻被誤會的感覺嗎？",
-            // WORK 沒有自己的句子的話會掉到最下面那句「一起完成一個小任務」，
-            // 那是給 TASK_COMPATIBLE 用的，配在「我們今天都在講工作」上語氣是歪的。
+            // WORK 沒有自己的句子的話會掉到最下面那句通用的開場，
+            // 配在「我們今天都在講工作」上太泛了。
             MatchType.SAME_EVENT when current?.EventType == EventType.WORK => "你今天工作上有沒有哪件事，是做完會想跟人說一聲的？",
             MatchType.SAME_EMOTION => "你今天也有那種說不上來，但很想有人懂的感覺嗎？",
             MatchType.SAME_INTEREST => "你今天提到的興趣我也有感，要不要先從一件小事聊起？",
-            _ => "如果今天不用急著聊天，要不要先一起完成一個小任務？"
+            // 通用的開場。其餘事件類型的 SAME_EVENT、COMPLEMENTARY、TASK_COMPATIBLE 都會用到，
+            // 所以不能提任何特定功能——以前這句邀對方「一起完成一個小任務」，任務已經下架。
+            _ => "今天有沒有哪件小事，是你想找人說說的？"
         };
     }
 

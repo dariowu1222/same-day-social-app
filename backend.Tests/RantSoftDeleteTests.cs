@@ -533,6 +533,45 @@ public sealed class RantSoftDeleteTests
     }
 
     /// <summary>
+    /// 違法性內容下架未滿 180 天、或保存中的貼文與回應，作者刪了滿 30 天也不清：
+    /// 證據（內容、媒體、發文者、發文時間）要留給偵查。保存結束後下一輪照常清
+    /// </summary>
+    [Fact]
+    public async Task PreservedEvidenceIsNotPurged()
+    {
+        var db = Seed(nameof(PreservedEvidenceIsNotPurged));
+        AddReply(db, "held", Replier);
+        db.SaveChanges();
+        db.RantPosts.Single().DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.RantReplies.Single().DeletedAt = DateTimeOffset.UtcNow.AddDays(-31);
+        db.Reports.Add(new ReportRecord
+        {
+            Id = "rep_post", TargetType = "RANT_POST", TargetId = PostId, ReporterId = "r1",
+            Category = "SEXUAL", Status = "RESOLVED", IllegalTakedownAt = DateTimeOffset.UtcNow.AddDays(-20),
+        });
+        db.Reports.Add(new ReportRecord
+        {
+            Id = "rep_reply", TargetType = "RANT_REPLY", TargetId = "held", ReporterId = "r1",
+            Category = "OTHER", Status = "DISMISSED", LegalHold = true,
+        });
+        db.SaveChanges();
+
+        var outcome = await Service(db).PurgeDeletedAsync();
+
+        Assert.Equal(new RantPurgeOutcome(0, 0, 0, true), outcome);
+        Assert.Equal("今天真的很累", db.RantPosts.Single().Content);
+        Assert.Single(db.RantReplies.ToList());
+
+        db.Reports.Single(x => x.Id == "rep_post").IllegalTakedownAt = DateTimeOffset.UtcNow.AddDays(-181);
+        db.Reports.Single(x => x.Id == "rep_reply").LegalHold = false;
+        db.SaveChanges();
+
+        outcome = await Service(db).PurgeDeletedAsync();
+        Assert.Equal(1, outcome.Replies);
+        Assert.Equal(1, outcome.Posts);
+    }
+
+    /// <summary>
     /// 底下還有別人的回應：貼文的內容清掉，列留著當殼。整列刪掉的話，外鍵會把
     /// 那幾則回應一起帶走——那是別人的話，不是貼文作者的。
     /// </summary>

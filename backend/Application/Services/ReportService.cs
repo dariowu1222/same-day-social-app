@@ -48,6 +48,60 @@ public sealed class ReportService
 
     public sealed record SubmitResult(Report? Report, bool AlreadyReported, string? Error);
 
+    /// <summary>
+    /// 系統標記的「檢舉人」。審核規則改成「提醒不擋」之後（2026-12-02），命中提醒詞或自傷詞的內容照常發出，
+    /// 但要寫一筆檢舉進後台佇列，讓人看得到。沿用 reports 表：有快照、依嚴重度排序、後台現成的頁面就接得住。
+    ///
+    /// 這不是一個真的使用者，所以下面這些地方都要排除它（否則會出事）：
+    ///   自動隱藏與恢復的權重門檻、結案通知檢舉人、結案寄信、後台「被檢舉幾次」。
+    /// </summary>
+    public const string SystemReporterId = "system:auto";
+
+    public static bool IsSystem(string? reporterId) => reporterId == SystemReporterId;
+
+    /// <summary>
+    /// 系統標記：寫一筆檢舉進佇列。不通知任何人、不觸發自動隱藏，同一則內容只記一次。
+    /// 這一步失敗不能讓發文失敗——吞掉、留 log。
+    /// </summary>
+    public void FlagBySystem(ReportTargetType targetType, string targetId, ReportCategory category, string reason)
+    {
+        if (db == null || string.IsNullOrWhiteSpace(targetId)) return;
+        try
+        {
+            if (FindExisting(SystemReporterId, targetType, targetId) != null) return;
+            var target = ResolveTarget(targetType, targetId);
+            if (target == null) return;
+
+            var record = new Report
+            {
+                Id = $"report_{Guid.NewGuid():N}",
+                TargetType = targetType,
+                TargetId = targetId,
+                ReporterId = SystemReporterId,
+                ReportedUserId = target.Value.OwnerId,
+                Category = category,
+                Detail = $"系統標記：{reason}",
+                Status = ReportStatus.PENDING,
+                Severity = SeverityFor(category),
+                ContextSnapshot = Truncate(target.Value.Snapshot, 2000),
+                TargetCreatedAt = target.Value.CreatedAt,
+            }.ToRecord();
+            db.Reports.Add(record);
+            try
+            {
+                db.SaveChanges();
+            }
+            catch (DbUpdateException ex) when (IsDuplicateReport(ex))
+            {
+                db.Entry(record).State = EntityState.Detached;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "系統標記寫入失敗 {TargetType} {TargetId}", targetType, targetId);
+        }
+    }
+
     public SubmitResult Submit(
         string reporterId,
         ReportTargetType targetType,
@@ -77,6 +131,17 @@ public sealed class ReportService
             return new SubmitResult(null, false, "REPORT_SELF");
         }
 
+        // 聊天訊息只能由房裡的人檢舉：不在房裡的人拿到訊息 id 也不能藉檢舉讓後台看到別人的私訊
+        string? chatContext = null;
+        if (targetType == ReportTargetType.CHAT_MESSAGE)
+        {
+            chatContext = ChatContextSnapshot(targetId, reporterId);
+            if (chatContext == null)
+            {
+                return new SubmitResult(null, false, "REPORT_TARGET_NOT_FOUND");
+            }
+        }
+
         // 同一人對同一標的只記一次
         var existing = FindExisting(reporterId, targetType, targetId);
         if (existing != null)
@@ -95,8 +160,11 @@ public sealed class ReportService
             Detail = string.IsNullOrWhiteSpace(detail) ? null : detail.Trim(),
             Status = ReportStatus.PENDING,
             Severity = SeverityFor(category),
-            // 內容之後可能被刪改，當下就留存快照，審核時才有東西可看
-            ContextSnapshot = Truncate(target.Value.Snapshot, 2000),
+            // 內容之後可能被刪改，當下就留存快照，審核時才有東西可看。
+            // 聊天另外留被檢舉那則前後各幾則（隱私權政策：只看被檢舉訊息及前後必要範圍）
+            ContextSnapshot = chatContext ?? Truncate(target.Value.Snapshot, 2000),
+            // 發文時間跟著留：違法內容下架要保存的不只是內容，還有「誰、什麼時候發的」
+            TargetCreatedAt = target.Value.CreatedAt,
         };
 
         var record = report.ToRecord();
@@ -158,6 +226,7 @@ public sealed class ReportService
             .Where(x => x.TargetType == targetType.ToString()
                         && x.TargetId == targetId
                         && x.Category != selfHarm
+                        && x.ReporterId != SystemReporterId
                         && x.Status != ReportStatus.DISMISSED.ToString())
             .Select(x => x.Severity)
             .ToList();
@@ -186,7 +255,7 @@ public sealed class ReportService
             null);
     }
 
-    private readonly record struct TargetInfo(string OwnerId, string Snapshot);
+    private readonly record struct TargetInfo(string OwnerId, string Snapshot, DateTimeOffset? CreatedAt = null);
 
     /// <summary>取出被檢舉標的的作者與內容快照。找不到回 null。</summary>
     private TargetInfo? ResolveTarget(ReportTargetType targetType, string targetId)
@@ -197,15 +266,15 @@ public sealed class ReportService
         {
             case ReportTargetType.RANT_POST:
                 var post = db.RantPosts.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
-                return post == null ? null : new TargetInfo(post.UserId, post.Content);
+                return post == null ? null : new TargetInfo(post.UserId, post.Content, post.CreatedAt);
 
             case ReportTargetType.RANT_REPLY:
                 var reply = db.RantReplies.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
-                return reply == null ? null : new TargetInfo(reply.UserId, reply.Content);
+                return reply == null ? null : new TargetInfo(reply.UserId, reply.Content, reply.CreatedAt);
 
             case ReportTargetType.CHAT_MESSAGE:
                 var message = db.ChatMessages.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
-                return message == null ? null : new TargetInfo(message.SenderId, message.Content);
+                return message == null ? null : new TargetInfo(message.SenderId, message.Content, message.CreatedAt);
 
             case ReportTargetType.USER:
                 var user = db.Users.AsNoTracking().FirstOrDefault(x => x.Id == targetId);
@@ -216,13 +285,75 @@ public sealed class ReportService
         }
     }
 
+    /// <summary>被檢舉聊天訊息前後各留幾則。隱私權政策承諾只看「前後必要範圍」，不要隨意加大</summary>
+    public const int ChatContextEach = 5;
+
+    private static readonly TimeZoneInfo Taipei = ResolveTaipei();
+
+    private static TimeZoneInfo ResolveTaipei()
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById("Asia/Taipei"); }
+        catch (TimeZoneNotFoundException)
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById("Taipei Standard Time"); }
+            catch (TimeZoneNotFoundException) { return TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"); }
+        }
+    }
+
+    /// <summary>
+    /// 檢舉當下留存被檢舉訊息與前後各最多 <see cref="ChatContextEach"/> 則（之後送的不會補進來）。
+    /// 只寫「檢舉者／對方」，不寫暱稱或 id；收回的訊息不留內容。
+    /// 檢舉者不在這間房、或訊息不存在，回 null。
+    /// </summary>
+    private string? ChatContextSnapshot(string messageId, string reporterId)
+    {
+        if (db == null) return null;
+        var target = db.ChatMessages.AsNoTracking().FirstOrDefault(x => x.Id == messageId);
+        if (target == null) return null;
+        var isMember = db.ChatRoomUsers.AsNoTracking()
+            .Any(x => x.ChatRoomId == target.ChatRoomId && x.UserId == reporterId);
+        if (!isMember) return null;
+
+        var room = db.ChatMessages.AsNoTracking().Where(x => x.ChatRoomId == target.ChatRoomId && x.Id != messageId);
+        var before = room
+            .Where(x => x.CreatedAt <= target.CreatedAt)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(ChatContextEach).ToList();
+        var after = room
+            .Where(x => x.CreatedAt > target.CreatedAt)
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+            .Take(ChatContextEach).ToList();
+
+        string Line(ChatMessageRecord m, bool reported)
+        {
+            var who = m.SenderId == reporterId ? "檢舉者" : "對方";
+            var at = TimeZoneInfo.ConvertTime(m.CreatedAt, Taipei).ToString("MM/dd HH:mm");
+            var text = m.IsRecalled ? "（已收回）" : Truncate(m.Content.ReplaceLineEndings(" "), 150);
+            return $"{(reported ? "▶ " : "")}{at} {who}：{text}";
+        }
+
+        var lines = new List<string> { $"（檢舉當下留存：被檢舉訊息標 ▶，前後各最多 {ChatContextEach} 則）" };
+        lines.AddRange(before.AsEnumerable().Reverse().Select(m => Line(m, false)));
+        lines.Add(Line(target, true));
+        lines.AddRange(after.Select(m => Line(m, false)));
+        return string.Join('\n', lines);
+    }
+
     // ── 審核端 ─────────────────────────────────────────
+
+    /// <summary>單筆檢舉。找不到或沒有資料庫回 null</summary>
+    public Report? Find(string reportId)
+    {
+        if (db == null || string.IsNullOrWhiteSpace(reportId)) return null;
+        return db.Reports.AsNoTracking().FirstOrDefault(x => x.Id == reportId)?.ToDomain();
+    }
 
     /// <summary>
     /// 待審佇列。預設只看未處理的，依嚴重度、再依時間排序，
     /// 讓自我傷害這類最緊急的永遠排在最前面。
     /// </summary>
-    public List<Report> GetQueue(ReportStatus? status, int limit = 50)
+    /// <param name="systemOnly">true＝只看系統標記、false＝只看使用者檢舉、null＝全部</param>
+    public List<Report> GetQueue(ReportStatus? status, int limit = 50, bool? systemOnly = null)
     {
         if (db == null) return [];
         limit = Math.Clamp(limit, 1, 200);
@@ -232,6 +363,8 @@ public sealed class ReportService
         {
             query = query.Where(x => x.Status == status.Value.ToString());
         }
+        if (systemOnly == true) query = query.Where(x => x.ReporterId == SystemReporterId);
+        if (systemOnly == false) query = query.Where(x => x.ReporterId != SystemReporterId);
 
         return query
             .OrderByDescending(x => x.Severity)
@@ -339,7 +472,7 @@ public sealed class ReportService
         if (db == null || string.IsNullOrWhiteSpace(userId)) return 0;
         var dismissed = ReportStatus.DISMISSED.ToString();
         return db.Reports.AsNoTracking()
-            .Count(x => x.ReportedUserId == userId && x.Status != dismissed);
+            .Count(x => x.ReportedUserId == userId && x.Status != dismissed && x.ReporterId != SystemReporterId);
     }
 
     /// <summary>
@@ -352,7 +485,8 @@ public sealed class ReportService
         ReportStatus status,
         string? resolution,
         bool? hideTarget,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool? illegalTakedown = null)
     {
         if (db == null) return null;
 
@@ -415,6 +549,19 @@ public sealed class ReportService
             ? ReportStatus.RESTORED
             : status;
         record.Status = finalStatus.ToString();
+
+        // 違法性內容下架：審核的人勾了才算，不看檢舉人選的分類（檢舉人常常選錯）。
+        // 只有成立才有意義；改判駁回或退回就拿掉。重複按成立不重設日期——
+        // 保存期從第一次下架那天起算，不能因為再按一次就往後延或提早
+        if (finalStatus == ReportStatus.RESOLVED)
+        {
+            if (illegalTakedown == true) record.IllegalTakedownAt ??= DateTimeOffset.UtcNow;
+            else if (illegalTakedown == false) record.IllegalTakedownAt = null;
+        }
+        else
+        {
+            record.IllegalTakedownAt = null;
+        }
         db.SaveChanges();
 
         // 檢舉成立才通知檢舉人。這是整條流程對他唯一的回音——沒有它，
@@ -428,7 +575,8 @@ public sealed class ReportService
             && !wasResolved
             && record.TargetType == ReportTargetType.USER.ToString()
             && record.Category != ReportCategory.SELF_HARM.ToString()
-            && !string.IsNullOrWhiteSpace(record.ReporterId))
+            && !string.IsNullOrWhiteSpace(record.ReporterId)
+            && !IsSystem(record.ReporterId))
         {
             notifications?.Add(
                 record.ReporterId,
@@ -449,13 +597,17 @@ public sealed class ReportService
             db.SaveChanges();
         }
 
-        LogAudit(actorId, $"REVIEW_{finalStatus}", reportId,
+        var auditNote = string.Join("；", new[]
+        {
             hideTarget switch
             {
                 true => "並隱藏內容",
                 false => "並解除隱藏",
                 _ => null,
-            });
+            },
+            record.IllegalTakedownAt != null ? "違法性內容下架（保存 180 天）" : null,
+        }.Where(x => x != null));
+        LogAudit(actorId, $"REVIEW_{finalStatus}", reportId, auditNote.Length == 0 ? null : auditNote);
 
         return record.ToDomain();
     }
@@ -495,6 +647,45 @@ public sealed class ReportService
     }
 
 
+    /// <summary>違法內容下架後的保存天數（性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條）。</summary>
+    public const int IllegalTakedownRetentionDays = 180;
+
+    /// <summary>
+    /// 保存中開關（警方或檢調調資料時用）。開著的檢舉內容不清、指到的樹洞貼文與回應
+    /// 作者刪了也不清，不受天數限制，要人工關掉。每次切換都寫審核軌跡
+    /// </summary>
+    public Report? SetLegalHold(string reportId, string actorId, bool on, string? note)
+    {
+        if (db == null) return null;
+        var record = db.Reports.FirstOrDefault(x => x.Id == reportId);
+        if (record == null) return null;
+
+        if (record.LegalHold != on)
+        {
+            record.LegalHold = on;
+            db.SaveChanges();
+        }
+        LogAudit(actorId, on ? "LEGAL_HOLD_ON" : "LEGAL_HOLD_OFF", reportId,
+            string.IsNullOrWhiteSpace(note) ? null : Truncate(note.Trim(), 500));
+        return record.ToDomain();
+    }
+
+    /// <summary>
+    /// 現在要保存的樹洞貼文與回應 id：保存中、或違法性內容下架未滿 180 天的檢舉所指的標的。
+    /// RantService 清作者自刪的內容時要跳過這些
+    /// </summary>
+    public static HashSet<string> PreservedRantTargetIds(AppDbContext db)
+    {
+        var since = DateTimeOffset.UtcNow.AddDays(-IllegalTakedownRetentionDays);
+        var post = ReportTargetType.RANT_POST.ToString();
+        var reply = ReportTargetType.RANT_REPLY.ToString();
+        return db.Reports.AsNoTracking()
+            .Where(x => (x.TargetType == post || x.TargetType == reply)
+                        && (x.LegalHold || (x.IllegalTakedownAt != null && x.IllegalTakedownAt >= since)))
+            .Select(x => x.TargetId)
+            .ToHashSet();
+    }
+
     /// <summary>
     /// 把處理完超過保留期的檢舉「清空內容」——不是刪列。
     ///
@@ -516,20 +707,32 @@ public sealed class ReportService
     ///     日後申訴時查不出當初為什麼那樣判。
     ///
     /// 以處理時間（reviewed_at）起算，不是建立時間：使用者要的是「處理完保留 30 天」。
+    /// 成立、駁回、退回都算處理完；駁回不清的話，系統標記上線後誤報會一直累積。
+    ///
+    /// 例外（法律顧問 2026-12-03 確認）：
+    ///  - 審核時勾了「違法性內容下架」的，從下架那天起保存 <see cref="IllegalTakedownRetentionDays"/> 天。
+    ///    性侵害犯罪防治法 13 條、兒少性剝削防制條例 8 條要求平台下架後保存相關資料 180 天供偵查。
+    ///    看的是審核的人勾選，不是檢舉人選的分類。
+    ///  - 保存中（LegalHold）開著的一律不清，不受天數限制。
     /// 可以重複打：已經清空的列不會再被掃到。
     /// </summary>
     public PurgeOutcome PurgeOldOutcomes(int retentionDays = 30)
     {
         if (db == null) return new PurgeOutcome(0, false);
 
-        var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, retentionDays));
+        var now = DateTimeOffset.UtcNow;
+        var cutoff = now.AddDays(-Math.Max(1, retentionDays));
+        var legalCutoff = now.AddDays(-Math.Max(IllegalTakedownRetentionDays, retentionDays));
         var resolved = ReportStatus.RESOLVED.ToString();
         var restored = ReportStatus.RESTORED.ToString();
+        var dismissed = ReportStatus.DISMISSED.ToString();
 
         var stale = db.Reports
-            .Where(x => (x.Status == resolved || x.Status == restored)
+            .Where(x => (x.Status == resolved || x.Status == restored || x.Status == dismissed)
                         && x.ReviewedAt != null
                         && x.ReviewedAt < cutoff
+                        && !x.LegalHold
+                        && !(x.IllegalTakedownAt != null && x.IllegalTakedownAt >= legalCutoff)
                         && (x.Detail != null || x.ContextSnapshot != null))
             .ToList();
 
@@ -584,6 +787,8 @@ public sealed class ReportService
     {
         if (db == null || emailSender == null) return null;
         if (record.Category == ReportCategory.SELF_HARM.ToString()) return null;
+        // 系統標記沒有檢舉人；寄給被標記的人一封「你被檢舉了」也不是事實
+        if (IsSystem(record.ReporterId)) return null;
 
         var recipients = new[] { record.ReporterId, record.ReportedUserId }
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -647,6 +852,7 @@ public sealed class ReportService
             .Where(x => x.TargetType == targetType
                         && x.TargetId == targetId
                         && x.Category != selfHarm
+                        && x.ReporterId != SystemReporterId
                         && x.Status != dismissed)
             .Sum(x => (int?)x.Severity) ?? 0;
 
@@ -688,10 +894,12 @@ public sealed class ReportService
     /// <summary>
     /// 寫入審核軌跡。後台能讀到私訊與貼文內容，
     /// 因此連「查看佇列」都要留痕，而不是只記處置。
+    /// 回傳是否真的寫進去：一般呼叫端可以忽略；但承諾「查看一定留紀錄」的地方
+    /// （例如看私人聊天內容）要檢查，寫不進去就不給內容。
     /// </summary>
-    public void LogAudit(string actorId, string action, string? reportId, string? note)
+    public bool LogAudit(string actorId, string action, string? reportId, string? note)
     {
-        if (db == null) return;
+        if (db == null) return false;
 
         try
         {
@@ -704,6 +912,7 @@ public sealed class ReportService
                 Note = note,
             });
             db.SaveChanges();
+            return true;
         }
         catch (Exception ex)
         {
@@ -717,6 +926,7 @@ public sealed class ReportService
             {
                 entry.State = EntityState.Detached;
             }
+            return false;
         }
     }
 

@@ -408,6 +408,18 @@ export default function ProfilePage() {
       showToast('未滿 18 歲暫時不能使用同頻 Today')
       return
     }
+    // 輸入框上的 min／max 只是提示，按儲存時瀏覽器不會幫忙擋，所以這裡自己檢查。
+    // 範圍跟後端 ProfileController 的是同一組數字。
+    const heightCm = height.trim() ? Math.round(Number(height)) : 0
+    const weightKg = weight.trim() ? Math.round(Number(weight)) : 0
+    if (heightCm !== 0 && !(heightCm >= 100 && heightCm <= 250)) {
+      showToast('身高請填 100 到 250 公分')
+      return
+    }
+    if (weightKg !== 0 && !(weightKg >= 30 && weightKg <= 300)) {
+      showToast('體重請填 30 到 300 公斤')
+      return
+    }
 
     if (!user) return
     setSaving(true)
@@ -421,8 +433,10 @@ export default function ProfilePage() {
         relationship: relationship || undefined,
         personalityTags,
         appearanceTags,
-        height: height ? Number(height) : null,
-        weight: weight ? Number(weight) : null,
+        // 留白送 0（清掉）而不是 null：null 在這支端點是「這次不改」，
+        // 以前留白存檔其實什麼都沒清，填過的身高體重永遠拿不掉。
+        height: heightCm,
+        weight: weightKg,
         occupation: occupation.trim() || undefined,
         school: school.trim() || undefined,
         bloodType: bloodType || undefined,

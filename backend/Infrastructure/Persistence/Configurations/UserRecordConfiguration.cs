@@ -22,6 +22,9 @@ public sealed class UserRecordConfiguration : IEntityTypeConfiguration<UserRecor
         builder.Property(x => x.Status).HasColumnName("status").HasMaxLength(20);
         builder.Property(x => x.SuspendedUntil).HasColumnName("suspended_until");
         builder.Property(x => x.StatusReason).HasColumnName("status_reason").HasMaxLength(500);
+        builder.Property(x => x.DeletionRequestedAt).HasColumnName("deletion_requested_at");
+        builder.Property(x => x.PurgeAfter).HasColumnName("purge_after");
+        builder.Property(x => x.PurgedAt).HasColumnName("purged_at");
         builder.Property(x => x.MembershipTier).HasColumnName("membership_tier").HasMaxLength(20);
         builder.Property(x => x.MembershipExpiresAt).HasColumnName("membership_expires_at");
         builder.Property(x => x.EmailVerified).HasColumnName("email_verified");

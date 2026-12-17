@@ -162,7 +162,7 @@ public sealed class MediaOrphanTests
         services.AddSingleton(storage);
         var provider = services.BuildServiceProvider();
         return new MaintenanceController(
-            null!, null!, null!, null!, new MediaOrphanService(provider),
+            null!, null!, null!, null!, new MediaOrphanService(provider), new AccountPurgeService(provider),
             Options.Create(new MaintenanceOptions { TriggerSecret = "s3cret" }),
             NullLogger<MaintenanceController>.Instance);
     }

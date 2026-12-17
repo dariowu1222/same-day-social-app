@@ -35,6 +35,10 @@ public sealed class UserRecord
     public string Status { get; set; } = "ACTIVE";
     public DateTimeOffset? SuspendedUntil { get; set; }
     public string? StatusReason { get; set; }
+    // ── 刪除帳號：申請後 30 天寬限期，期間登入可以復原；到期由排程真的刪 ──
+    public DateTimeOffset? DeletionRequestedAt { get; set; }
+    public DateTimeOffset? PurgeAfter { get; set; }
+    public DateTimeOffset? PurgedAt { get; set; }
     // 付費機制尚未開發：欄位先備妥，目前一律為 FREE
     public string MembershipTier { get; set; } = "FREE";
     public DateTimeOffset? MembershipExpiresAt { get; set; }

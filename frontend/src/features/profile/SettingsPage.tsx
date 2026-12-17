@@ -121,7 +121,7 @@ export default function SettingsPage() {
       <p className="set-group-title">帳號與安全</p>
       <section className="set-card">
         <SettingRow Icon={Bell} seatBg="#e9f2ec" iconColor="#4a8a62" title="通知" desc="推播、聊天與樹洞回應提醒" onClick={() => navigate('/settings/notifications')} active={pathname === '/settings/notifications'} />
-        <SettingRow Icon={UserCircle} seatBg="#eef0f6" iconColor="#5a70a8" title="帳號" desc="Email、密碼、綁定的登入方式" onClick={() => navigate('/account')} active={pathname === '/account'} />
+        <SettingRow Icon={UserCircle} seatBg="#eef0f6" iconColor="#5a70a8" title="帳號" desc="Email、刪除帳號" onClick={() => navigate('/account')} active={pathname === '/account'} />
         <SettingRow Icon={Shield} seatBg="#f6ecf0" iconColor="#a85a80" title="隱私" desc="誰能看到我、資料使用" onClick={() => navigate('/settings/privacy')} active={pathname === '/settings/privacy'} />
         <SettingRow Icon={Ban} seatBg="#f0ebe3" iconColor="#8a7a6a" title="封鎖名單" desc="已封鎖的人" onClick={() => navigate('/security')} active={pathname === '/security'} />
       </section>

@@ -1,24 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getReports, reviewReport, type ModerationReport, type ReportStatus } from '../api'
-import { CATEGORY_LABEL, SeverityBadge, TARGET_LABEL, formatDate } from '../ui'
+import { getReports, reviewReport, setLegalHold, type ModerationReport, type ReportSource, type ReportStatus } from '../api'
+import { CATEGORY_LABEL, ChatSnapshot, SeverityBadge, TARGET_LABEL, formatDate } from '../ui'
 
 export default function ReportsPage() {
   const [status, setStatus] = useState<ReportStatus | ''>('PENDING')
+  const [source, setSource] = useState<ReportSource>('')
   const [items, setItems] = useState<ModerationReport[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  // 違法性內容下架（保存 180 天）。打開處理面板時決定預設值：已經勾過的、或性相關的預設勾起
+  const [takedown, setTakedown] = useState(false)
   const [resolution, setResolution] = useState('')
 
-  useEffect(() => { load() }, [status])
+  useEffect(() => { load() }, [status, source])
 
   async function load() {
     setLoading(true)
     setError('')
     try {
-      setItems(await getReports(status))
+      setItems(await getReports(status, 50, source))
     } catch (e) {
       setError(e instanceof Error ? e.message : '載入失敗')
     } finally {
@@ -29,13 +32,43 @@ export default function ReportsPage() {
   async function review(id: string, next: ReportStatus, hideTarget: boolean | null) {
     setError('')
     try {
-      await reviewReport(id, { status: next, resolution: resolution.trim() || undefined, hideTarget })
+      await reviewReport(id, {
+        status: next,
+        resolution: resolution.trim() || undefined,
+        hideTarget,
+        illegalTakedown: next === 'RESOLVED' ? takedown : undefined,
+      })
       setNotice(next === 'DISMISSED' ? '已駁回此檢舉' : '已標記處理完成')
       setOpenId(null)
       setResolution('')
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : '處置失敗')
+    }
+  }
+
+  function openPanel(r: ModerationReport) {
+    setOpenId(r.id)
+    setTakedown(r.illegalTakedownAt != null || r.category === 'SEXUAL')
+  }
+
+  async function toggleHold(r: ModerationReport) {
+    const on = !r.legalHold
+    let note: string | undefined
+    if (on) {
+      const input = window.prompt('設為保存中：這筆檢舉與指到的內容不會被清除，直到手動解除\n請填來函機關或案號（會記在審核軌跡）')
+      if (input === null) return
+      note = input.trim() || undefined
+    } else if (!window.confirm('解除保存中？之後會照一般期限清除')) {
+      return
+    }
+    setError('')
+    try {
+      await setLegalHold(r.id, { on, note })
+      setNotice(on ? '已設為保存中' : '已解除保存中')
+      await load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '設定失敗')
     }
   }
 
@@ -54,6 +87,12 @@ export default function ReportsPage() {
           <option value="RESTORED">已退回</option>
           <option value="">全部</option>
         </select>
+        {/* 系統標記＝審核規則命中但照常發出的內容（提醒不擋，2026-12-02） */}
+        <select className="select" value={source} onChange={(e) => setSource(e.target.value as ReportSource)}>
+          <option value="">檢舉與系統標記</option>
+          <option value="user">只看使用者檢舉</option>
+          <option value="system">只看系統標記</option>
+        </select>
         <button className="btn" onClick={load} disabled={loading}>重新整理</button>
       </div>
 
@@ -70,6 +109,7 @@ export default function ReportsPage() {
               <SeverityBadge severity={r.severity} />
               <strong>{CATEGORY_LABEL[r.category] ?? r.category}</strong>
               <span className="badge badge-tier">{TARGET_LABEL[r.targetType] ?? r.targetType}</span>
+              {r.systemFlag && <span className="badge">系統標記・已照常發出</span>}
               <span className="mono">{formatDate(r.createdAt)}</span>
               {r.severity >= 100 && (
                 <span className="badge badge-sev-high">請優先關心當事人</span>
@@ -78,18 +118,20 @@ export default function ReportsPage() {
 
             {r.detail && (
               <div style={{ marginBottom: 8 }}>
-                <div className="stat-label">檢舉人補充</div>
+                <div className="stat-label">{r.systemFlag ? '系統標記原因' : '檢舉人補充'}</div>
                 <div>{r.detail}</div>
               </div>
             )}
 
             <div style={{ marginBottom: 8 }}>
-              <div className="stat-label">被檢舉內容（檢舉當下的快照）</div>
-              <div className="snapshot">{r.contextSnapshot || '（無內容）'}</div>
+              <div className="stat-label">{r.systemFlag ? '內容（發出當下的快照）' : '被檢舉內容（檢舉當下的快照）'}</div>
+              {r.targetType === 'CHAT_MESSAGE'
+                ? <ChatSnapshot reportId={r.id} />
+                : <div className="snapshot">{r.contextSnapshot || '（無內容）'}</div>}
             </div>
 
             <div className="field-row">
-              <span className="field-label">被檢舉人</span>
+              <span className="field-label">{r.systemFlag ? "發文者" : "被檢舉人"}</span>
               <span className="field-value">
                 <Link className="link-btn" to={`/users/${r.reportedUserId}`}>{r.reportedUserId}</Link>
                 　累計被檢舉 <strong>{r.reportsAgainstUser}</strong> 次
@@ -110,6 +152,29 @@ export default function ReportsPage() {
                 </span>
               </div>
             )}
+
+            {r.targetCreatedAt && (
+              <div className="field-row">
+                <span className="field-label">發文時間</span>
+                <span className="field-value mono">{formatDate(r.targetCreatedAt)}</span>
+              </div>
+            )}
+
+            {/* 保存：違法性內容下架從下架那天起保存 180 天；保存中（警方或檢調調資料）開著就不清 */}
+            <div className="field-row">
+              <span className="field-label">保存</span>
+              <span className="field-value">
+                {r.legalHold && <span className="badge badge-sev-high">保存中，不會清除</span>}
+                {r.illegalTakedownAt && (
+                  <span>　違法性內容下架，保存到 {formatDate(new Date(new Date(r.illegalTakedownAt).getTime() + 180 * 86400000).toISOString())}</span>
+                )}
+                {!r.legalHold && !r.illegalTakedownAt && <span className="page-sub">一般期限（處理完 30 天清內容）</span>}
+                {'　'}
+                <button className="btn btn-sm" onClick={() => toggleHold(r)}>
+                  {r.legalHold ? '解除保存中' : '設為保存中'}
+                </button>
+              </span>
+            </div>
 
             {r.status !== 'PENDING' && (
               <>
@@ -141,6 +206,11 @@ export default function ReportsPage() {
                   value={resolution}
                   onChange={(e) => setResolution(e.target.value)}
                 />
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
+                  <input type="checkbox" checked={takedown} onChange={(e) => setTakedown(e.target.checked)} />
+                  違法性內容下架（保存 180 天）
+                </label>
+                <div className="page-sub">結案時才算數；駁回或退回會一併取消</div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
                   {/* 已經隱藏的內容要給得出一條回頭路。
                       原本三顆按鈕送的 hideTarget 只有 true 與 null——null 的意思是
@@ -170,7 +240,7 @@ export default function ReportsPage() {
                 </div>
               </div>
             ) : (
-              <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setOpenId(r.id)}>
+              <button className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => openPanel(r)}>
                 處理這筆
               </button>
             )}
@@ -180,3 +250,9 @@ export default function ReportsPage() {
     </>
   )
 }
+
+/**
+ * 私人聊天的檢舉內容：預設不顯示，按了才向後端要，每按一次後端都留查看紀錄（誰、何時、哪一筆）。
+ * 內容是檢舉當下留存的被檢舉訊息與前後各最多 5 則
+ */
+

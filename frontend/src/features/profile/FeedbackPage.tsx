@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 
-const FEEDBACK_EMAIL = 'support@tongpin.today'
+// 跟政策頁、刪除帳號頁寫的聯絡信箱是同一個。
+// 之前這裡寫的是 support@tongpin.today，那個網域沒有註冊，寄出去只會被退信。
+const FEEDBACK_EMAIL = 'tongpintoday@gmail.com'
 
 export default function FeedbackPage() {
   const navigate = useNavigate()

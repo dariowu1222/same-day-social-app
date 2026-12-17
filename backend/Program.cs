@@ -163,6 +163,7 @@ builder.Services.AddScoped<SameDaySocialApp.Application.Services.MatchService>()
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.ModerationService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.RantService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.MediaOrphanService>();
+builder.Services.AddScoped<SameDaySocialApp.Application.Services.AccountPurgeService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.TaskService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.ChatService>();
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.NotificationService>();
@@ -181,7 +182,19 @@ builder.Services.AddScoped<SameDaySocialApp.Application.Services.AdminSessionSer
 builder.Services.AddScoped<SameDaySocialApp.Infrastructure.Security.AdminSessionFilter>();
 // FirebaseApp 是行程層級單例，PushSender 跟著做成 Singleton
 builder.Services.AddSingleton<SameDaySocialApp.Application.Services.PushSender>();
+builder.Services.AddSingleton<SameDaySocialApp.Application.Services.IPushSender>(
+    sp => sp.GetRequiredService<SameDaySocialApp.Application.Services.PushSender>());
 builder.Services.AddScoped<SameDaySocialApp.Application.Services.PushService>();
+// 即時推播（聊天新訊息、配對成功）：事件發生時丟進佇列，背景送。
+// 紀錄簿是單例，彙總推播靠它知道哪些已經通知過。
+builder.Services.AddSingleton<SameDaySocialApp.Application.Services.InstantPushLedger>();
+builder.Services.AddSingleton<SameDaySocialApp.Application.Services.InstantPushQueue>();
+builder.Services.AddHostedService<SameDaySocialApp.Application.Services.InstantPushWorker>();
+// 最後活躍時間：配對用它把最近有來的人排前面。記憶體判斷、背景寫入，不佔請求時間。
+builder.Services.AddSingleton<SameDaySocialApp.Application.Services.ActivityTracker>();
+builder.Services.AddHostedService<SameDaySocialApp.Application.Services.ActivityTrackerWorker>();
+// 前端錯誤回報：App 在使用者手機上壞掉時後端不會知道，靠前端自己說。只寫紀錄、不建表。
+builder.Services.AddSingleton<SameDaySocialApp.Application.Services.ClientErrorIntake>();
 
 // 速率限制（防暴力登入 / 帳號枚舉 / 互動刷量）；分區鍵：登入者用 userId，否則用來源 IP
 static string RateKey(HttpContext ctx) =>
@@ -202,6 +215,13 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("write", http => RateLimitPartition.GetFixedWindowLimiter(
         RateKey(http),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+    // 前端錯誤回報：不用登入就能打，所以一律以來源 IP 分區（不看憑證），每分鐘 20 次。
+    // 正常的 App 一次開啟最多送 5 筆；行動網路常是很多人共用一個出口 IP，所以不能壓太低。
+    options.AddPolicy(SameDaySocialApp.Application.Services.ClientErrorIntake.RatePolicy,
+        http => RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "anon",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
     options.OnRejected = async (context, ct) =>
     {
@@ -338,6 +358,8 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
+// 記下「這個人剛剛來過」。放在閘門之後，停權與註銷的帳號不會被算成活躍。
+app.UseActivityTracking();
 app.UseRateLimiter();
 
 app.MapControllers();

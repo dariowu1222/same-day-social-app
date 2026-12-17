@@ -29,11 +29,14 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
     [HttpGet("reports")]
     public ActionResult<ApiResponse<List<ModerationReportDto>>> Queue(
         [FromQuery] ReportStatus? status = ReportStatus.PENDING,
-        [FromQuery] int limit = 50)
+        [FromQuery] int limit = 50,
+        [FromQuery] string? source = null)
     {
         if (Denied()) return NotFound();
 
-        var queue = reports.GetQueue(status, limit);
+        // source：system＝只看系統標記（審核規則提醒但已發出的內容）、user＝只看使用者檢舉、其他＝全部
+        bool? systemOnly = source switch { "system" => true, "user" => false, _ => null };
+        var queue = reports.GetQueue(status, limit, systemOnly);
 
         // 這批檢舉指向的貼文現在是不是隱藏中。審核的人要看得到目前狀態，
         // 才知道該按「隱藏」還是「退回」——以前這張清單完全沒有這個資訊。
@@ -51,7 +54,8 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
             r.Severity,
             r.Status.ToString(),
             r.Detail,
-            r.ContextSnapshot,
+            // 私人聊天不放進清單：要逐筆按「查看」才拿得到，每次查看都留紀錄（隱私權政策承諾）
+            r.TargetType == ReportTargetType.CHAT_MESSAGE ? null : r.ContextSnapshot,
             r.ReportedUserId,
             reports.CountAgainstUser(r.ReportedUserId),
             r.CreatedAt,
@@ -66,10 +70,35 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
                 _ => null,
             },
             r.OutcomeMailSent,
-            notes.GetValueOrDefault(r.TargetId))).ToList();
+            notes.GetValueOrDefault(r.TargetId),
+            ReportService.IsSystem(r.ReporterId),
+            r.TargetCreatedAt,
+            r.IllegalTakedownAt,
+            r.LegalHold)).ToList();
 
         reports.LogAudit(CallerId, "VIEW_QUEUE", null, $"status={status}, 筆數={dto.Count}");
         return ApiResponse<List<ModerationReportDto>>.Ok(dto);
+    }
+
+    /// <summary>
+    /// 看某一筆檢舉的內容快照（聊天是被檢舉訊息與前後各最多 5 則）。
+    /// 每次呼叫都寫一筆 VIEW_REPORT_CONTENT：誰、什麼時候、哪一筆檢舉。
+    /// 紀錄寫不進去就不回內容（fail closed），否則「查看都有紀錄」就不成立。
+    /// </summary>
+    [HttpGet("reports/{reportId}/content")]
+    public ActionResult<ApiResponse<string?>> Content(string reportId)
+    {
+        if (Denied()) return NotFound();
+
+        var report = reports.Find(reportId);
+        if (report == null) return NotFound(ApiResponse<string?>.Fail("REPORT_NOT_FOUND", "找不到這筆檢舉"));
+
+        if (!reports.LogAudit(CallerId, "VIEW_REPORT_CONTENT", report.Id, report.TargetType.ToString()))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, ApiResponse<string?>.Fail(
+                "AUDIT_FAILED", "查看紀錄暫時寫不進去，為了保護隱私先不顯示內容，請稍後再試"));
+        }
+        return ApiResponse<string?>.Ok(report.ContextSnapshot);
     }
 
     [HttpPost("reports/{reportId}/review")]
@@ -79,7 +108,20 @@ public sealed class ModerationController(ReportService reports, AdminAccessServi
         if (Denied()) return NotFound();
 
         var updated = await reports.ReviewAsync(
-            reportId, CallerId, request.Status, request.Resolution, request.HideTarget, cancellationToken);
+            reportId, CallerId, request.Status, request.Resolution, request.HideTarget, cancellationToken,
+            request.IllegalTakedown);
+        return updated == null
+            ? NotFound(ApiResponse<bool>.Fail("REPORT_NOT_FOUND", "找不到這筆檢舉"))
+            : ApiResponse<bool>.Ok(true);
+    }
+
+    /// <summary>保存中開關：警方或檢調調資料時打開，開著就不清，要人工關掉</summary>
+    [HttpPost("reports/{reportId}/legal-hold")]
+    public ActionResult<ApiResponse<bool>> LegalHold(string reportId, [FromBody] LegalHoldRequest request)
+    {
+        if (Denied()) return NotFound();
+
+        var updated = reports.SetLegalHold(reportId, CallerId, request.On, request.Note);
         return updated == null
             ? NotFound(ApiResponse<bool>.Fail("REPORT_NOT_FOUND", "找不到這筆檢舉"))
             : ApiResponse<bool>.Ok(true);
@@ -119,9 +161,21 @@ public sealed record ModerationReportDto(
     /// 被檢舉內容目前的特別狀態，一句給人看的話：作者已刪除、回應的人已收回（各自
     /// 保留到哪一天）、貼文作者已自己隱藏。沒有特別狀態是 null。
     /// </summary>
-    string? TargetNote = null);
+    string? TargetNote = null,
+    /// <summary>系統標記（審核規則命中、照常發出的內容），不是使用者檢舉。後台顯示「系統標記」</summary>
+    bool SystemFlag = false,
+    /// <summary>被檢舉內容的發文時間（檢舉當下記下）；舊資料是 null</summary>
+    DateTimeOffset? TargetCreatedAt = null,
+    /// <summary>勾了違法性內容下架的時間；從這天起保存至少 180 天</summary>
+    DateTimeOffset? IllegalTakedownAt = null,
+    /// <summary>保存中（警方或檢調調資料），開著就不清</summary>
+    bool LegalHold = false);
 
 public sealed record ReviewReportRequest(
     ReportStatus Status,
     string? Resolution = null,
-    bool? HideTarget = null);
+    bool? HideTarget = null,
+    /// <summary>違法性內容下架（保存 180 天）。只在成立時有效；true 記下今天、false 拿掉、null 不動</summary>
+    bool? IllegalTakedown = null);
+
+public sealed record LegalHoldRequest(bool On, string? Note = null);

@@ -150,6 +150,46 @@ public sealed class QueryTranslationTests
         Assert.DoesNotContain("photo_data_urls", sql);
     }
 
+    /// <summary>
+    /// 即時推播決定要不要送之前問的那幾句（見 InstantPush.cs）。
+    ///
+    /// 這條路在推播接通之前沒有任何真實流量，翻不出來的話要到第一則訊息才會知道，
+    /// 而且是在背景工作裡悄悄失敗。每一句都只該碰自己那張表、只拿判斷用的欄位。
+    /// </summary>
+    [Fact]
+    public void TheInstantPushChecksAllTranslateAndStayNarrow()
+    {
+        using var db = Postgres();
+
+        var tokens = InstantPushDispatcher.TokensQuery(db, "user_bob").ToQueryString();
+        Assert.Contains("SELECT DISTINCT", tokens);
+        Assert.Contains("device_tokens", tokens);
+
+        var switches = InstantPushDispatcher.SwitchesQuery(db, "user_bob").ToQueryString();
+        Assert.Contains("user_settings", switches);
+        Assert.Contains("notify_message", switches);
+        Assert.Contains("notify_match", switches);
+
+        var marker = InstantPushDispatcher.ReadMarkerQuery(db, "chat_ours", "user_bob").ToQueryString();
+        Assert.Contains("chat_room_users", marker);
+        Assert.Contains("last_read_at", marker);
+
+        var preference = InstantPushDispatcher.RoomPreferenceQuery(db, "chat_ours", "user_bob").ToQueryString();
+        Assert.Contains("chat_member_settings", preference);
+        Assert.Contains("muted", preference);
+
+        var report = InstantPushDispatcher.UpheldReportQuery(db, "user_bob", "user_ann").ToQueryString();
+        Assert.Contains("reports", report);
+        Assert.Contains("reporter_id", report);
+        Assert.Contains("reported_user_id", report);
+
+        // 為了一個暱稱不該把整列使用者資料搬過來
+        var nickname = InstantPushDispatcher.NicknameQuery(db, "user_ann").ToQueryString();
+        Assert.Contains("nickname", nickname);
+        Assert.DoesNotContain("photo_data_urls", nickname);
+        Assert.DoesNotContain("bio", nickname);
+    }
+
     private static int Count(string text, string needle)
     {
         var count = 0;

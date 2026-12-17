@@ -45,8 +45,13 @@ export function toUserMessage(code?: string, message?: string) {
     case 'CHAT_PEER_SUSPENDED':
       return '這個帳號目前停權中，審核完成前暫時不能傳送訊息，請見諒'
     case 'CHAT_PEER_BANNED':
-    case 'CHAT_PEER_DELETED':
       return '這個帳號已經無法使用，不能再傳送訊息'
+    case 'CHAT_PEER_DELETED':
+      return '對方已經離開同頻，不能再傳送訊息'
+    // 申請刪除帳號的 30 天內登入。登入頁會換成「要復原嗎」的確認框，
+    // 後端訊息裡帶預定刪除的日期，照用
+    case 'ACCOUNT_PENDING_DELETION':
+      return message ?? '你的帳號預定刪除'
     case 'EMAIL_COOLDOWN':
       return '驗證碼剛寄出，請等一分鐘再試一次，並記得看看垃圾郵件匣'
     case 'ACCOUNT_EXISTS':

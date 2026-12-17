@@ -289,6 +289,8 @@ export type ModerationReport = {
   reviewedBy?: string | null
   reviewedAt?: string | null
   resolution?: string | null
+  /** 系統標記：審核規則命中、照常發出的內容，不是使用者檢舉（2026-12-02） */
+  systemFlag?: boolean
   /** 這則內容現在是不是被後台隱藏中。樹洞貼文與樹洞回應有值，其他型別是 null。 */
   targetHidden?: boolean | null
   /**
@@ -298,23 +300,46 @@ export type ModerationReport = {
   targetNote?: string | null
   /** 處理結果有沒有寄信成功。null = 沒寄、true = 都寄出去了、false = 有失敗。 */
   outcomeMailSent?: boolean | null
+  /** 被檢舉內容的發文時間（檢舉當下記下）；舊資料沒有 */
+  targetCreatedAt?: string | null
+  /** 勾了違法性內容下架的時間；從這天起保存至少 180 天 */
+  illegalTakedownAt?: string | null
+  /** 保存中（警方或檢調調資料），開著就不清 */
+  legalHold?: boolean
 }
 
-export const getReports = (status: ReportStatus | '', limit = 50) => {
+/** source：system＝只看系統標記、user＝只看使用者檢舉、空字串＝全部 */
+export type ReportSource = '' | 'system' | 'user'
+
+export const getReports = (status: ReportStatus | '', limit = 50, source: ReportSource = '') => {
   const q = new URLSearchParams()
   if (status) q.set('status', status)
+  if (source) q.set('source', source)
   q.set('limit', String(limit))
   return request<ModerationReport[]>(`/api/moderation/reports?${q}`)
 }
+
+/** 逐筆查看檢舉內容（聊天檢舉清單不帶內容）。後端每次都會記下誰在什麼時候看了哪一筆 */
+export const getReportContent = (id: string) =>
+  request<string | null>(`/api/moderation/reports/${encodeURIComponent(id)}/content`)
 
 export const reviewReport = (id: string, body: {
   status: ReportStatus
   resolution?: string
   hideTarget?: boolean | null
+  /** 違法性內容下架（保存 180 天）。只在成立時有效 */
+  illegalTakedown?: boolean | null
 }) => request<boolean>(`/api/moderation/reports/${id}/review`, {
   method: 'POST',
   body: JSON.stringify(body),
 })
+
+/** 保存中開關：警方或檢調調資料時打開，開著就不清 */
+export const setLegalHold = (id: string, body: { on: boolean; note?: string }) =>
+  request<boolean>(`/api/moderation/reports/${id}/legal-hold`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 
 // ── AI 用量 ──────────────────────────────────────────
 

@@ -15,6 +15,7 @@ public sealed class RantService
     private readonly AppDbContext? db;
     private readonly NotificationService? notifications;
     private readonly SameDaySocialApp.Infrastructure.Media.IMediaStorage? media;
+    private readonly IServiceProvider services;
 
     public RantService(JsonStorageService storage, TodayAnalyzerService analyzer, ModerationService moderation, IServiceProvider services)
     {
@@ -24,6 +25,20 @@ public sealed class RantService
         db = services.GetService<AppDbContext>();
         notifications = services.GetService<NotificationService>();
         media = services.GetService<SameDaySocialApp.Infrastructure.Media.IMediaStorage>();
+        this.services = services;
+    }
+
+    /// <summary>
+    /// 審核命中「提醒＋照常發出」或自傷自述時，寫一筆系統標記進後台佇列（見 ReportService.FlagBySystem）。
+    /// 沒有資料庫（檔案模式）就沒有佇列，略過。
+    /// </summary>
+    /// <summary>回應用：控制器先檢查，要擋的直接退回（見 ModerationService）</summary>
+    public ModerationResult CheckReply(string content) => moderation.Check(content, ModerationScope.RantReply);
+
+    private void FlagForReview(ModerationResult check, ReportTargetType targetType, string targetId)
+    {
+        if (db == null || check.QueueCategory is not { } category) return;
+        new ReportService(services).FlagBySystem(targetType, targetId, category, check.Reason ?? category.ToString());
     }
 
     // 單張上限（與前端 PostMediaInput 的 9 張一致）
@@ -34,7 +49,7 @@ public sealed class RantService
 
     public (RantPost? Post, ModerationResult Moderation) Create(string userId, string content, RantMode mode, List<string>? hashTags = null, List<string>? imageUrls = null, string? audioUrl = null, List<string>? thumbUrls = null)
     {
-        var check = moderation.Check(content);
+        var check = moderation.Check(content, ModerationScope.RantPost);
         if (check.IsBlocked)
         {
             return (null, check);
@@ -71,6 +86,7 @@ public sealed class RantService
         {
             db.RantPosts.Add(post.ToRecord());
             db.SaveChanges();
+            FlagForReview(check, ReportTargetType.RANT_POST, post.Id);
             return (post, check);
         }
 
@@ -335,7 +351,8 @@ public sealed class RantService
             post => post.LikeCount = Math.Max(0, post.LikeCount - 1)));
     }
 
-    public RantPost? Reply(string rantId, string userId, string content, string? imageUrl = null, string? audioUrl = null, string? parentReplyId = null, string? thumbUrl = null)
+    /// <param name="check">控制器先跑過的審核結果（要擋的在控制器就退回了）；有標記就在寫入後進佇列</param>
+    public RantPost? Reply(string rantId, string userId, string content, string? imageUrl = null, string? audioUrl = null, string? parentReplyId = null, string? thumbUrl = null, ModerationResult? check = null)
     {
         var access = AccessOf(rantId);
         if (access is not { IsLive: true }) return null;
@@ -351,9 +368,10 @@ public sealed class RantService
                 return null;
             }
 
+            var replyId = $"reply_{Guid.NewGuid():N}";
             db.RantReplies.Add(new RantReplyRecord
             {
-                Id = $"reply_{Guid.NewGuid():N}",
+                Id = replyId,
                 RantPostId = rantId,
                 ParentReplyId = parentReplyId,
                 UserId = userId,
@@ -364,6 +382,7 @@ public sealed class RantService
                 AudioUrl = audioUrl
             });
             db.SaveChanges();
+            if (check != null) FlagForReview(check, ReportTargetType.RANT_REPLY, replyId);
             NotifyReply(access.AuthorId, userId, rantId, content);
             return BuildPost(rantId, userId);
         }
@@ -1153,8 +1172,13 @@ public sealed class RantService
         var cutoff = DateTimeOffset.UtcNow.AddDays(-Math.Max(1, retentionDays));
         var mediaFailed = false;
 
+        // 違法內容下架未滿 180 天、或保存中（警方或檢調調資料）的貼文與回應不清：
+        // 作者自己刪掉不代表證據可以跟著消失。內容、媒體、發文者、發文時間都留著，
+        // 等保存期過了、或保存中關掉之後，下一輪排程再照常清
+        var preserved = ReportService.PreservedRantTargetIds(db);
+
         var staleReplies = db.RantReplies
-            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff)
+            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff && !preserved.Contains(x.Id))
             .ToList();
         if (staleReplies.Count > 0
             && !await DeleteMediaAsync(staleReplies.SelectMany(ReplyMedia), [], staleReplies.Select(x => x.Id).ToList(), ct))
@@ -1162,6 +1186,31 @@ public sealed class RantService
             mediaFailed = true;
             staleReplies = [];
         }
+
+        var stalePosts = db.RantPosts
+            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff && !preserved.Contains(x.Id))
+            .ToList();
+        // 刪除或清空，媒體都不再需要；清空過的殼已經沒有網址，不會重複刪
+        if (stalePosts.Count > 0
+            && !await DeleteMediaAsync(stalePosts.SelectMany(PostMedia), stalePosts.Select(x => x.Id).ToList(), staleReplies.Select(x => x.Id).ToList(), ct))
+        {
+            mediaFailed = true;
+            stalePosts = [];
+        }
+
+        var (replies, removed, redacted) = RemoveRows(db, staleReplies, stalePosts);
+        return new RantPurgeOutcome(replies, removed, redacted, true, mediaFailed);
+    }
+
+    /// <summary>
+    /// 把已經決定要清的回應與貼文從資料庫拿掉（媒體檔要在呼叫前就刪好）。
+    /// 回應：連同愛心一起刪，底下漏網的子回應改成第一層。
+    /// 貼文：沒有別人的回應就整篇刪；還有回應的清空成殼，讓底下的回應有地方掛。
+    /// 保留期滿清除與帳號真刪（AccountPurgeService）共用
+    /// </summary>
+    internal static (int Replies, int Posts, int Redacted) RemoveRows(
+        AppDbContext db, List<RantReplyRecord> staleReplies, List<RantPostRecord> stalePosts)
+    {
         if (staleReplies.Count > 0)
         {
             var replyIds = staleReplies.Select(x => x.Id).ToList();
@@ -1179,16 +1228,6 @@ public sealed class RantService
             db.SaveChanges();
         }
 
-        var stalePosts = db.RantPosts
-            .Where(x => x.DeletedAt != null && x.DeletedAt < cutoff)
-            .ToList();
-        // 刪除或清空，媒體都不再需要；清空過的殼已經沒有網址，不會重複刪
-        if (stalePosts.Count > 0
-            && !await DeleteMediaAsync(stalePosts.SelectMany(PostMedia), stalePosts.Select(x => x.Id).ToList(), [], ct))
-        {
-            mediaFailed = true;
-            stalePosts = [];
-        }
         var removed = 0;
         var redacted = 0;
         if (stalePosts.Count > 0)
@@ -1236,13 +1275,13 @@ public sealed class RantService
             db.SaveChanges();
         }
 
-        return new RantPurgeOutcome(staleReplies.Count, removed, redacted, true, mediaFailed);
+        return (staleReplies.Count, removed, redacted);
     }
 
-    private static IEnumerable<string> ReplyMedia(RantReplyRecord reply)
+    internal static IEnumerable<string> ReplyMedia(RantReplyRecord reply)
         => new[] { reply.ImageUrl, reply.ThumbUrl, reply.AudioUrl }.Where(x => !string.IsNullOrWhiteSpace(x))!;
 
-    private static IEnumerable<string> PostMedia(RantPostRecord post)
+    internal static IEnumerable<string> PostMedia(RantPostRecord post)
         => post.ImageUrls.Concat(post.ThumbUrls).Append(post.ImageUrl).Append(post.AudioUrl)
             .Where(x => !string.IsNullOrWhiteSpace(x))!;
 

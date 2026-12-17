@@ -223,6 +223,18 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
             return BadRequest(ApiResponse<User>.Fail("INVALID_DISTANCE", $"距離需為 1 到 {MaxDistanceKm} 公里"));
         }
 
+        // 身高體重的範圍以前只寫在輸入框的 min／max 上，那只是提示，存檔時沒有任何地方真的擋，
+        // 所以填 1231 也存得進去，而且照樣顯示在配對卡上。
+        // 0 是「清掉」（跟上面的距離同一個約定）；沒送（null）是「這次不改」。
+        if (request.Height is int height && height != 0 && height is < MinHeightCm or > MaxHeightCm)
+        {
+            return BadRequest(ApiResponse<User>.Fail("INVALID_HEIGHT", $"身高請填 {MinHeightCm} 到 {MaxHeightCm} 公分"));
+        }
+        if (request.Weight is int weight && weight != 0 && weight is < MinWeightKg or > MaxWeightKg)
+        {
+            return BadRequest(ApiResponse<User>.Fail("INVALID_WEIGHT", $"體重請填 {MinWeightKg} 到 {MaxWeightKg} 公斤"));
+        }
+
         if (db != null)
         {
             try
@@ -244,8 +256,8 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
                     if (request.Relationship != null) record.Relationship = EmptyToNull(request.Relationship);
                     if (request.PersonalityTags != null) record.PersonalityTags = [.. request.PersonalityTags];
                     if (request.AppearanceTags != null) record.AppearanceTags = [.. request.AppearanceTags];
-                    if (request.Height.HasValue) record.Height = request.Height;
-                    if (request.Weight.HasValue) record.Weight = request.Weight;
+                    if (request.Height.HasValue) record.Height = ZeroToNull(request.Height);
+                    if (request.Weight.HasValue) record.Weight = ZeroToNull(request.Weight);
                     if (request.Occupation != null) record.Occupation = EmptyToNull(request.Occupation.Trim());
                     if (request.School != null) record.School = EmptyToNull(request.School.Trim());
                     if (request.BloodType != null) record.BloodType = EmptyToNull(request.BloodType);
@@ -284,8 +296,8 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
             if (request.Relationship != null) target.Relationship = EmptyToNull(request.Relationship);
             if (request.PersonalityTags != null) target.PersonalityTags = [.. request.PersonalityTags];
             if (request.AppearanceTags != null) target.AppearanceTags = [.. request.AppearanceTags];
-            if (request.Height.HasValue) target.Height = request.Height;
-            if (request.Weight.HasValue) target.Weight = request.Weight;
+            if (request.Height.HasValue) target.Height = ZeroToNull(request.Height);
+            if (request.Weight.HasValue) target.Weight = ZeroToNull(request.Weight);
             if (request.Occupation != null) target.Occupation = EmptyToNull(request.Occupation.Trim());
             if (request.School != null) target.School = EmptyToNull(request.School.Trim());
             if (request.BloodType != null) target.BloodType = EmptyToNull(request.BloodType);
@@ -373,6 +385,15 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
     private static string? EmptyToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private const int MaxDistanceKm = 500;
+
+    // 跟個人資料頁輸入框上寫的 min／max 是同一組數字，改的時候兩邊一起改。
+    private const int MinHeightCm = 100;
+    private const int MaxHeightCm = 250;
+    private const int MinWeightKg = 30;
+    private const int MaxWeightKg = 300;
+
+    /// <summary>身高體重送 0 代表「清掉」。存進去的是 null，不是 0。</summary>
+    private static int? ZeroToNull(int? value) => value == 0 ? null : value;
 
     private static bool IsBlankOrKnownArea(string? area)
         => string.IsNullOrWhiteSpace(area) || TaiwanAreas.IsKnown(area);

@@ -25,6 +25,9 @@ public sealed class ReportRecordConfiguration : IEntityTypeConfiguration<ReportR
         builder.Property(x => x.ReviewedAt).HasColumnName("reviewed_at");
         builder.Property(x => x.Resolution).HasColumnName("resolution").HasMaxLength(1000);
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
+        builder.Property(x => x.TargetCreatedAt).HasColumnName("target_created_at");
+        builder.Property(x => x.IllegalTakedownAt).HasColumnName("illegal_takedown_at");
+        builder.Property(x => x.LegalHold).HasColumnName("legal_hold");
 
         // 審核佇列：待處理優先、嚴重度高的先看、同級距先進先出
         builder.HasIndex(x => new { x.Status, x.Severity, x.CreatedAt });

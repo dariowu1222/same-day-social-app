@@ -5,6 +5,7 @@ import ReportSheet from '../report/ReportSheet'
 import type { RantPost } from './types'
 import { flattenReplies, postImages } from './types'
 import MediaInput, { type MediaState } from '../../shared/ui/MediaInput'
+import { ContentCancelled } from '../../shared/ui/ContentGuard'
 import PostImageGallery from './PostImageGallery'
 import ReplyItem from './ReplyItem'
 import ReplySortMenu from './ReplySortMenu'
@@ -202,6 +203,7 @@ export default function RantPostCard({
       // 鍵盤收下去，讓出畫面給剛送出的那一則。回應區維持開著。
       inputRef.current?.blur()
     } catch (e) {
+      if (e instanceof ContentCancelled) return
       setSendError(e instanceof Error ? e.message : '送出失敗，請稍後再試')
     } finally {
       setSending(false)
@@ -397,6 +399,13 @@ export default function RantPostCard({
                   value={replyText}
                   onChange={(e) => onReplyTextChange(e.target.value)}
                   onFocus={armHint}
+                  onKeyDown={(e) => {
+                    // 跟聊天室一樣按 Enter 送出。選字中的 Enter 是「確定這個字」，不算
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && canReply) {
+                      e.preventDefault()
+                      void handleReply()
+                    }
+                  }}
                   placeholder={replyTarget ? `回覆 @${replyTarget.nickname}…` : placeholder}
                   autoFocus={focusOnOpen}
                 />
