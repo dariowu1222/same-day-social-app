@@ -30,6 +30,12 @@ public sealed class RantsController(RantService rantService, MediaUrlPolicy medi
         return ApiResponse<List<RantPost>>.Ok(Mine(rantService.GetPublicPosts(c, limit, CallerId, summary)));
     }
 
+    /// <summary>電腦版樹洞右欄「等一個回應」（見 RantService.GetAwaitingReply）。要登入：要知道誰在看才濾得掉自己和封鎖的人</summary>
+    [Authorize]
+    [HttpGet("awaiting-reply")]
+    public ActionResult<ApiResponse<List<RantPost>>> AwaitingReply()
+        => ApiResponse<List<RantPost>>.Ok(Mine(rantService.GetAwaitingReply(CallerId ?? string.Empty)));
+
     [HttpGet("{rantId}")]
     public ActionResult<ApiResponse<RantPost>> GetOne(string rantId)
     {
