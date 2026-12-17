@@ -273,6 +273,13 @@ export default function RantDetailPage() {
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
               onFocus={() => setComposeFocused(true)}
+              onKeyDown={(e) => {
+                // 跟聊天室一樣按 Enter 送出。選字中的 Enter 是「確定這個字」，不算
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && canReply && !submitting) {
+                  e.preventDefault()
+                  void handleReply()
+                }
+              }}
               placeholder={replyTarget ? `回覆 @${replyTarget.nickname}…` : placeholder}
             />
             <button className="reply-send-btn" onClick={handleReply} disabled={!canReply || submitting} aria-label="送出">
