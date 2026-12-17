@@ -469,6 +469,12 @@ function PartnerQuotaNotice({ used, limit, onGoChatList, onClose }: {
 // 配對偏好：只放會真正改變卡片池的硬條件（想認識的對象 / 年齡）。
 // 交友目的、語言、活動時段等屬於自我描述，留在「我的」頁，不在這裡過濾。
 function PreferenceSheet({ userId, onClose, onApplied }: { userId: string; onClose: () => void; onApplied: () => void }) {
+  // 電腦版是置中卡片，按 Esc 關閉（跟點遮罩一樣）。手機沒有實體鍵盤，不受影響
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
   const [lookingFor, setLookingFor] = useState('')
   // 滑桿一定有值，沒有「空白＝不限」這個狀態。ageTouched 用來分辨
   // 「使用者真的設過」與「只是打開看看」——沒動過就不送這兩個欄位，

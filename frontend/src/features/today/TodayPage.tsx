@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext'
 import { isAiFilterOn, setAiFilter } from '../../shared/lib/aiFilter'
 import { markTodayIntroSeen, shouldPlayTodayIntro } from '../../shared/lib/storageKeys'
 import { createTodayEntry } from './api'
+import { saveTodayMood } from './todayMood'
 import { showCareIfSelfHarm } from '../../shared/ui/ContentGuard'
 import TodayEntryForm, { type SoulNote, type TodayQuickEntry } from './TodayEntryForm'
 
@@ -160,6 +161,10 @@ export default function TodayPage({ onGoToMatches }: Props) {
     //    POST 還沒落地就會拿上一則、甚至沒有的今日去配——使用者寫了「今天很累」
     //    卻配到完全無關的人。
     // 二是 .catch 整個吞掉，存失敗時使用者寫的東西就沒了，而且沒人告訴他。
+    // 電腦版左側欄「今天的你」要顯示這個心情
+    const picked = selectedQuickEntryKey as TodayQuickEntry['key'] | null
+    if (picked) saveTodayMood(user.userId, picked)
+
     const pending = createTodayEntry({
       userId: user.userId,
       content,

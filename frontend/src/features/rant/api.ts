@@ -12,6 +12,12 @@ export async function getRants(cursor?: string, limit = RANT_PAGE_SIZE) {
   return request<RantPost[]>(`/api/rants?${params.toString()}`)
 }
 
+// 電腦版樹洞右欄「等一個回應」：別人發的、還沒人回應的貼文（最多 30 篇，新到舊）。
+// 牆上是匿名的，前端拿不到作者，封鎖和自己的貼文由後端濾掉。
+export async function getAwaitingRants() {
+  return request<RantPost[]>('/api/rants/awaiting-reply')
+}
+
 // 單篇。詳情頁先前是抓整個列表再 .find()，使用者按過「載入更多」之後
 // 點第 21 篇以後的貼文永遠找不到，畫面會卡在「載入中…」。
 export async function getRant(rantId: string) {

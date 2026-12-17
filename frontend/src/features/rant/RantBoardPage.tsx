@@ -7,6 +7,8 @@ import { afterSend, ContentCancelled, preflight } from '../../shared/ui/ContentG
 import { withReplyHidden, type RantPost } from './types'
 import { EMPTY_MEDIA, type MediaState } from '../../shared/ui/MediaInput'
 import RantPostCard from './RantPostCard'
+import { useIsDesktop } from '../../shared/hooks/useIsDesktop'
+import RantSide from './RantSide'
 
 // 這張卡片是在哪個容器裡捲的。手機是整個視窗，桌面版面可能是內層的欄位——
 // 不寫死，往上找第一個真的會捲的祖先。
@@ -20,6 +22,7 @@ function scrollerOf(el: HTMLElement): Window | HTMLElement {
 
 export default function RantBoardPage() {
   const navigate = useNavigate()
+  const isDesktop = useIsDesktop()
   const { user } = useAuth()
   const [posts, setPosts] = useState<RantPost[]>([])
   const [hasMore, setHasMore] = useState(true)
@@ -239,15 +242,34 @@ export default function RantBoardPage() {
   return (
     <div className="page rant-page">
 
-      {/* 13.1 搜尋入口（sticky）：只作為入口，點擊進入獨立搜尋頁 */}
-      <div className="rant-search-entry-bar">
-        <button className="rant-search-entry" type="button" onClick={() => navigate('/rant/search')}>
-          <Search size={16} className="rant-search-entry-icon" />
-          <span className="rant-search-entry-placeholder">搜尋樹洞的心事</span>
-        </button>
-      </div>
-
-      <p className="rant-board-title">這裡可以說說今天不太想放在心裡的事</p>
+      {/* 電腦版（UI 電腦版規格 12.6）：標題「樹洞」跟搜尋框同一列，右欄是「等一個回應」；
+          「說說看」常駐在左側欄。手機版照舊只有 sticky 搜尋入口加一行說明，畫面與 DOM 跟以前一樣 */}
+      {isDesktop ? (
+        <>
+          <header className="rant-desk-head">
+            <div>
+              <h1 className="rant-desk-title">樹洞</h1>
+              <p className="rant-board-title">這裡可以說說今天不太想放在心裡的事</p>
+            </div>
+            <button className="rant-search-entry rant-desk-search" type="button" onClick={() => navigate('/rant/search')}>
+              <Search size={20} className="rant-search-entry-icon" />
+              <span className="rant-search-entry-placeholder">搜尋樹洞的心事</span>
+            </button>
+          </header>
+          <RantSide />
+        </>
+      ) : (
+        <>
+          {/* 13.1 搜尋入口（sticky）：只作為入口，點擊進入獨立搜尋頁 */}
+          <div className="rant-search-entry-bar">
+            <button className="rant-search-entry" type="button" onClick={() => navigate('/rant/search')}>
+              <Search size={16} className="rant-search-entry-icon" />
+              <span className="rant-search-entry-placeholder">搜尋樹洞的心事</span>
+            </button>
+          </div>
+          <p className="rant-board-title">這裡可以說說今天不太想放在心裡的事</p>
+        </>
+      )}
 
       <section className="list" ref={listRef}>
         {posts.map((post) => (

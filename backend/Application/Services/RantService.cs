@@ -162,6 +162,48 @@ public sealed class RantService
     }
 
     /// <summary>
+    /// 電腦版樹洞右欄「等一個回應」：最近還沒有人回應的貼文（UI 電腦版規格 12.6）。
+    ///
+    /// 牆上的貼文是匿名的，前端拿不到作者，沒辦法自己濾掉封鎖的人，所以在這裡挑：
+    /// 不是自己的、雙方都沒有封鎖、作者帳號還在、沒有被藏或刪、底下沒有任何一則還看得到的回應。
+    /// 只挑最近 30 天、最多 30 篇，前端每次顯示 3 篇、「換幾篇」就換下一組。
+    /// 回傳的是摘要形式（跟牆上 replies=summary 一樣），不帶回應內文。
+    /// </summary>
+    public List<RantPost> GetAwaitingReply(string viewerId, int limit = 30)
+    {
+        limit = Math.Clamp(limit, 1, 30);
+        if (db == null || string.IsNullOrEmpty(viewerId)) return [];
+
+        var since = DateTimeOffset.UtcNow.AddDays(-30);
+        var blocked = db.UserBlocks.AsNoTracking()
+            .Where(b => b.BlockerId == viewerId || b.BlockedId == viewerId)
+            .Select(b => b.BlockerId == viewerId ? b.BlockedId : b.BlockerId);
+
+        var rows = db.RantPosts.AsNoTracking()
+            .Where(x => !x.IsHidden && x.DeletedAt == null && x.CreatedAt >= since
+                        && x.UserId != viewerId
+                        && !blocked.Contains(x.UserId)
+                        && !db.RantReplies.Any(r => r.RantPostId == x.Id && r.DeletedAt == null && r.HiddenAt == null))
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(limit)
+            .Select(x => new
+            {
+                Post = x,
+                LikeCount = db.RantReactions.Count(reaction =>
+                    reaction.RantPostId == x.Id &&
+                    reaction.RantReplyId == null &&
+                    reaction.ReactionType == "UNDERSTAND")
+            })
+            .ToList();
+
+        var active = ActiveNamesAmong(rows.Select(r => r.Post.UserId));
+        return rows
+            .Where(x => active.ContainsKey(x.Post.UserId))
+            .Select(x => SummarizeReplies(Assemble(x.Post, Array.Empty<RantReplyRecord>(), x.LikeCount, active, viewerId)))
+            .ToList();
+    }
+
+    /// <summary>
     /// 牆上這一批貼文的回應。
     ///
     /// 只要摘要時，內文、圖片、語音、發文當下的名字都不拿——剩下的欄位剛好是

@@ -18,6 +18,7 @@ import {
 import ConsentScreen, { TermsRow } from './ConsentScreen'
 import BirthdayField from './BirthdayField'
 import SyncHero from '../../shared/ui/SyncHero'
+import { useIsDesktop } from '../../shared/hooks/useIsDesktop'
 import { isAdultBirthday } from '../profile/profileUtils'
 import type { DemoUser } from './types'
 import type { LegalDoc } from './legalDocuments'
@@ -202,6 +203,9 @@ export default function LoginPage({ onAuthenticated }: Props) {
   const [optionsOpen, setOptionsOpen] = useState(false)
   // 歡迎頁那兩顆圓是不是已經合成愛心。比選單早一步變 true（先合，選單才升起來）。
   const [heroMerged, setHeroMerged] = useState(false)
+  // 電腦版：滑鼠或鍵盤焦點在登入卡上時的預告（兩顆圓靠近、不合成）。手機版不用
+  const [heroPeek, setHeroPeek] = useState(false)
+  const isDesktop = useIsDesktop()
   const sheetTimer = useRef<number | undefined>(undefined)
   const [forgotStep, setForgotStep] = useState<ForgotStep>('account')
   const [email, setEmail] = useState('')
@@ -269,6 +273,29 @@ export default function LoginPage({ onAuthenticated }: Props) {
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     setHeroMerged(true)
     sheetTimer.current = window.setTimeout(() => setOptionsOpen(true), reduce ? 0 : 650)
+  }
+
+  /**
+   * 電腦版按下任一登入方式：先合成愛心，再做那個動作（UI 電腦版規格 12.11）。
+   * 電腦版的登入方式是常駐的，沒有「開始」可以按，不補這一下就永遠看不到愛心。
+   * 等 0.6 秒讓兩顆圓先靠上（跟手機版按「開始」到選單升起差不多）；減少動態的人不等。
+   * 手機版這些按鈕在選單裡，愛心早就合好了，直接做。
+   * 社群登入傳 wait=false：網頁上是開彈出視窗，Safari 對「按下後多久才開」很嚴，
+   * 延遲會被擋成 Failed to open popup。彈窗不會換掉頁面，合成跟開視窗同時開始就看得到。
+   */
+  function mergeThen(action: () => void, wait = true) {
+    if (!isDesktop) { action(); return }
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setHeroMerged(true)
+    window.clearTimeout(sheetTimer.current)
+    if (!wait || reduce) { action(); return }
+    sheetTimer.current = window.setTimeout(action, 600)
+  }
+
+  function previewHero(on: boolean) {
+    if (!isDesktop) return
+    if (on && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    setHeroPeek(on)
   }
 
   function closeOptions() {
@@ -631,7 +658,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
             擠在同一下裡分不出來。現在是兩顆看得見的按鈕，開的是同一張選單。 */}
         <div className="welcome-v2">
           <BrandLockup />
-          <SyncHero merged={heroMerged} />
+          <SyncHero merged={heroMerged} peek={heroPeek} />
           <h1 className="login-main-title welcome-title">今天，<br />也找個懂你的人</h1>
           <p className="login-subtitle welcome-sub">從日常共鳴開始，慢慢認識彼此</p>
           <button className="keycap-btn" type="button" onClick={startWelcome}>
@@ -650,7 +677,15 @@ export default function LoginPage({ onAuthenticated }: Props) {
           className={`auth-options-mask${optionsOpen ? ' open' : ''}`}
           onClick={closeOptions}
         />
-        <div className={`auth-options-sheet${optionsOpen ? ' open' : ''}`} role="dialog" aria-label="選擇登入方式">
+        <div
+          className={`auth-options-sheet${optionsOpen ? ' open' : ''}`}
+          role="dialog"
+          aria-label="選擇登入方式"
+          onMouseEnter={() => previewHero(true)}
+          onMouseLeave={() => previewHero(false)}
+          onFocus={() => previewHero(true)}
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) previewHero(false) }}
+        >
           <div className="auth-options-handle" />
           <p className="auth-options-title">加入同頻 Today</p>
 
@@ -659,7 +694,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
           <button
             className="keycap-btn"
             type="button"
-            onClick={() => { resetStatus(); closeOptions(); setMode('register') }}
+            onClick={() => mergeThen(() => { resetStatus(); closeOptions(); setMode('register') })}
           >
             <Mail size={20} strokeWidth={2} aria-hidden="true" />
             用 Email 建立帳號
@@ -667,11 +702,11 @@ export default function LoginPage({ onAuthenticated }: Props) {
 
           <div className="auth-options-or">或</div>
 
-          <button className="keycap-btn is-plain" type="button" onClick={() => handleSocialLogin('google')}>
+          <button className="keycap-btn is-plain" type="button" onClick={() => mergeThen(() => handleSocialLogin('google'), false)}>
             <span className="social-icon" aria-hidden="true"><GoogleIcon /></span>
             使用 Google 繼續
           </button>
-          <button className="keycap-btn is-plain" type="button" onClick={() => handleSocialLogin('facebook')}>
+          <button className="keycap-btn is-plain" type="button" onClick={() => mergeThen(() => handleSocialLogin('facebook'), false)}>
             <span className="social-icon" aria-hidden="true"><FacebookIcon /></span>
             使用 Facebook 繼續
           </button>
@@ -679,7 +714,7 @@ export default function LoginPage({ onAuthenticated }: Props) {
           <AuthNotice message={authMessage} error={authError} />
 
           <div className="auth-options-foot">
-            <button type="button" onClick={openEmailLogin}>
+            <button type="button" onClick={() => mergeThen(openEmailLogin)}>
               已經有帳號？<u>用 Email 登入</u>
             </button>
           </div>

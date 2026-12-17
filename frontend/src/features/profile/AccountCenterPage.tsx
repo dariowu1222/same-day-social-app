@@ -1,14 +1,18 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { deleteAccount } from '../auth/api'
+import { useEscapeKey } from '../../shared/hooks/useEscapeKey'
 
 export default function AccountCenterPage() {
   const navigate = useNavigate()
   const { user, logout } = useAuth()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  // 刪除中不能關，跟點遮罩的規則一樣
+  const closeConfirm = useCallback(() => setConfirming(false), [])
+  useEscapeKey(confirming && !busy, closeConfirm)
   const [error, setError] = useState('')
 
   if (!user) return null

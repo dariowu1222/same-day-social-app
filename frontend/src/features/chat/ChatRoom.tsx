@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 // import { useNavigate } from 'react-router-dom' // 任務功能暫時下架（後端保留）
 import { Capacitor } from '@capacitor/core'
 import {
@@ -18,6 +18,7 @@ import { detectRisks, detectMeetupIntent, detectAbuse, MEETUP_SAFETY_TIPS, type 
 import Avatar from '../../shared/ui/Avatar'
 import ReportSheet from '../report/ReportSheet'
 import type { ReportTargetType } from '../report/types'
+import { useEscapeKey } from '../../shared/hooks/useEscapeKey'
 
 type Props = {
   room: ChatRoomType
@@ -86,7 +87,11 @@ export default function ChatRoom({
   const [sheet, setSheet] = useState<SheetState>('closed')
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirm, setConfirm] = useState<{ title: string; desc: string; danger?: boolean; onYes: () => void } | null>(null)
+  const closeConfirm = useCallback(() => setConfirm(null), [])
+  useEscapeKey(confirm != null, closeConfirm)
   const [chatSearch, setChatSearch] = useState<string | null>(null)
+  const closeChatSearch = useCallback(() => setChatSearch(null), [])
+  useEscapeKey(chatSearch !== null, closeChatSearch)
   const muted = !!setting?.muted
   const pinned = !!setting?.pinned
   // 三種情況讓房間唯讀：檢舉成立、閒置到期、對方帳號不能用。差別只在說明文案。

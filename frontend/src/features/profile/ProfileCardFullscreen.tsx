@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { EyeOff, Camera } from 'lucide-react'
 import type { DemoUser } from '../auth/types'
 import { getAge, getZodiac, ZODIAC_ICON } from './profileUtils'
+import { useEscapeKey } from '../../shared/hooks/useEscapeKey'
 
 // 「預覽我的卡」全螢幕視圖：模擬別人在配對頁看到你的樣子。
 export function ProfileCardFullscreen({
@@ -34,6 +35,7 @@ export function ProfileCardFullscreen({
   }, [bio])
 
   function handleClose() { setVisible(false); setTimeout(onClose, 250) }
+  useEscapeKey(true, handleClose)
 
   function handlePhotoTap(e: React.MouseEvent<HTMLDivElement>) {
     if (photos.length <= 1) return
