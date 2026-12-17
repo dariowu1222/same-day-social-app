@@ -1,21 +1,10 @@
 import { useState } from 'react'
+import { tintFor } from './avatarFallback'
 
 type Props = {
   photo?: string | null
   seed: string
   className?: string
-}
-
-// 沒放照片的人底色有三種，依使用者 ID 固定挑一種——聊天列表裡連續幾個人都沒照片時，
-// 至少不是一整排一模一樣的圖。
-const TINTS = ['#dcebe3', '#e6ecd8', '#d8e8e6']
-
-function tintFor(seed: string): string {
-  let hash = 0
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) | 0
-  }
-  return TINTS[Math.abs(hash) % TINTS.length]
 }
 
 /**

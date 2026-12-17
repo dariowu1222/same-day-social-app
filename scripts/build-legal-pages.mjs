@@ -20,6 +20,9 @@ const APP_NAME = '同頻 Today'
 // 隱私權政策與服務條款各用自己那份文件的 updated——以前四頁共用這一個常數，
 // 而它沒有跟著條文更新，重跑一次就會把兩份文件的日期改回舊的。
 const UPDATED = '2026-08-29'
+// 刪除帳號頁有自己的更新日期：它的內容寫在這支腳本裡（下面的 deletionBody），不是來自 legalDocuments.ts。
+// 改了那一段就要一起改這個日期。
+const DELETION_UPDATED = '2026-12-16'
 
 // '2026 年 11 月 25 日' → '2026-11-25'。對不上格式就退回上面那個常數。
 function isoDate(zh) {
@@ -136,48 +139,56 @@ function docBody(doc) {
 ${sections}`
 }
 
+// 刪除帳號頁的內容。這一段就是來源，沒有別的地方——
+// 2026-12-07 加上 30 天寬限期時是直接改了產出的 HTML，這裡停在 8 月的版本，
+// 當時只要有人照檔頭說的重跑腳本，公開頁就會被蓋回「立即刪除、無法復原」的舊說明。
+// 2026-12-16 把那次手改的內容搬回這裡，之後一律改這裡再重跑。
+//
+// 操作步驟要跟 App 裡實際的字一樣（底部分頁、設定頁的列名、按鈕上的字），
+// Google Play 的審查會照著這一頁走一遍。
 const deletionBody = `<p class="eyebrow">${APP_NAME}</p>
 <h1>刪除帳號與資料</h1>
-<p class="meta">最後更新：${UPDATED}</p>
+<p class="meta">最後更新：${DELETION_UPDATED}</p>
 
 <div class="card">
 <h2>在 App 內刪除（最快）</h2>
 <ol>
-  <li>開啟 ${APP_NAME} → 底部導覽列的「設定」</li>
-  <li>進入「帳號中心」</li>
+  <li>開啟 ${APP_NAME} → 底部導覽列的「我的」</li>
+  <li>點齒輪圖示進入「設定」，再選「帳號」</li>
   <li>選擇「刪除帳號」並確認</li>
 </ol>
-<p>確認後帳號立即停用，你將被登出且無法再登入。</p>
+<p>確認後帳號立即停用並登出，也不會再出現在配對中。</p>
+<p>刪除前有 <strong>30 天</strong>的寬限期：這段期間用原本的方式登入，App 會詢問是否復原，同意後刪除申請取消、一切照舊。寬限期滿後，系統會自動永久刪除下列資料，之後無法復原。</p>
 </div>
 
 <div class="card">
 <h2>沒有 App 也可以申請</h2>
 <p>若你已移除 App 或無法登入，請從<strong>你註冊時使用的電子郵件</strong>寄信到
 <a href="mailto:${CONTACT_EMAIL}?subject=%E5%88%AA%E9%99%A4%E5%B8%B3%E8%99%9F%E7%94%B3%E8%AB%8B">${CONTACT_EMAIL}</a>，
-主旨寫「刪除帳號申請」。我們會在收到後 7 個工作天內處理完成並回信確認。</p>
+主旨寫「刪除帳號申請」。我們會在收到後 7 個工作天內為你申請刪除並回信確認，之後一樣有 30 天寬限期。</p>
 <p>為避免他人冒用，我們只受理由註冊信箱寄出的申請。</p>
 </div>
 
-<h2>會刪除哪些資料</h2>
+<h2>寬限期滿後會刪除哪些資料</h2>
 <ol>
-  <li>帳號與登入憑證（電子郵件、密碼雜湊、第三方登入綁定）</li>
+  <li>帳號與登入資料（電子郵件、密碼雜湊、第三方登入綁定）；帳號只留下一個無法識別你的編號，讓聊天紀錄維持完整</li>
   <li>個人檔案（暱稱、自我介紹、生日、照片、興趣與交友意圖等欄位）</li>
   <li>今日事件內容與情緒標籤、配對紀錄</li>
-  <li>樹洞貼文、留言與反應</li>
-  <li>聊天室訊息、通知、封鎖名單與個人設定</li>
+  <li>樹洞貼文、回應與反應，以及其中的圖片和語音</li>
+  <li>你送出的聊天訊息與上傳的照片</li>
+  <li>通知、封鎖名單、裝置推播設定與個人設定</li>
 </ol>
 
 <h2>會保留哪些資料、保留多久</h2>
 <ol>
-  <li>他人已收到的聊天訊息，會保留在對方的對話中；這些內容屬於對方帳號的一部分，我們無法單方面刪除。</li>
-  <li>檢舉與違規處理紀錄，為維護其他使用者安全並依法配合查證，最長保留 <strong>1 年</strong>。</li>
-  <li>系統運作日誌（不含貼文內容）最長保留 <strong>90 天</strong>，屆期自動清除。</li>
-  <li>法律要求保存之資料，依相關法令規定期間保存。</li>
+  <li>對方傳給你的訊息仍留在對方的聊天室裡；對方會看到你顯示為「已離開的使用者」，也無法再傳訊息給你</li>
+  <li>檢舉與違規處理紀錄，為維護其他使用者安全並依法配合查證，最長保留 <strong>1 年</strong>；正在調查或依法須保存的內容，會等處理完畢才刪除</li>
+  <li>系統運作日誌（不含貼文內容）最長保留 <strong>90 天</strong>，屆期自動清除</li>
+  <li>法律要求保存之資料，依相關法令規定期間保存</li>
 </ol>
-<p>除上述例外，其餘個人資料於帳號刪除後 <strong>30 天</strong>內自資料庫與備份中移除。</p>
 
 <h2>其他做法</h2>
-<p>若你只是想暫時休息，可在 App 的「設定 → 隱私設定」開啟「暫停配對」，你的資料會保留但不會出現在其他人的配對名單中。</p>`
+<p>若你只是想暫時休息，可在 App 的「設定 → 隱私」開啟「暫停配對」，你的資料會保留但不會出現在其他人的配對名單中。</p>`
 
 mkdirSync(OUT_DIR, { recursive: true })
 
@@ -198,7 +209,7 @@ const files = [
   ['index.html', page({ title: '使用者條款與資料說明', body: indexBody })],
   ['privacy.html', page({ title: privacyDocument.title, body: docBody(privacyDocument), updated: isoDate(privacyDocument.updated) })],
   ['terms.html', page({ title: termsDocument.title, body: docBody(termsDocument), updated: isoDate(termsDocument.updated) })],
-  ['account-deletion.html', page({ title: '刪除帳號與資料', body: deletionBody })],
+  ['account-deletion.html', page({ title: '刪除帳號與資料', body: deletionBody, updated: DELETION_UPDATED })],
 ]
 
 for (const [name, html] of files) {

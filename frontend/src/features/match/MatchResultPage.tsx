@@ -13,6 +13,7 @@ import { getZodiac, getAge } from '../profile/profileUtils'
 import type { MatchResult, PartnerQuota } from './types'
 import AgeRangeSlider, { AGE_FLOOR, AGE_CEIL } from '../../shared/ui/AgeRangeSlider'
 import SyncHero from '../../shared/ui/SyncHero'
+import { fallbackPortrait, isFallbackPortrait } from '../../shared/ui/avatarFallback'
 
 type EnrichedMatch = Omit<MatchResult, 'photos' | 'interests' | 'personalityTags' | 'appearanceTags'> & {
   photos: string[]
@@ -46,9 +47,10 @@ const ZODIAC_ICON: Record<string, string> = {
   '射手座': '♐', '摩羯座': '♑', '水瓶座': '♒', '雙魚座': '♓',
 }
 
-// 真實使用者資料稀疏時的優雅退場：無照片給穩定的佔位圖。
+// 對方還沒放照片時的佔位圖：站內自己畫的那張臉，不向任何外部網站要圖
+// （原因見 avatarFallback.ts）。
 function placeholderPhotos(id: string): string[] {
-  return [`https://picsum.photos/seed/${encodeURIComponent(id)}/400/500`]
+  return [fallbackPortrait(id)]
 }
 
 function mapMatch(m: MatchResult): EnrichedMatch {
@@ -658,7 +660,9 @@ export default function MatchResultPage({ onBack, onGoToRant, moodLabel, pending
         // 按不到「開始聊天」的慶祝畫面，以為是壞了。
         const limitReached = res.data?.partnerLimitReached === true
         if (res.data?.isMutual) {
-          setMatched({ name: card.nickname, photo: card.photos[0], chatRoomId: res.data.chatRoomId, limitReached })
+          // 佔位圖不當成對方的照片：配對成功那顆圓沒照片時本來就有自己的樣子（名字的第一個字）
+          const photo = isFallbackPortrait(card.photos[0]) ? undefined : card.photos[0]
+          setMatched({ name: card.nickname, photo, chatRoomId: res.data.chatRoomId, limitReached })
         } else if (limitReached) {
           setToast('聊天對象已額滿，就算對方也右滑也開不了聊天室')
         }
