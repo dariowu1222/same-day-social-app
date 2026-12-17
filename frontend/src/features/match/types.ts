@@ -22,6 +22,9 @@ export type MatchResult = {
   personalityTags?: string[] | null
   appearanceTags?: string[] | null
   relationship?: string | null
+  // 兩個人今天都寫到的詞（後端逐字比對兩則原文）。沒有共同的詞是空陣列；
+  // 還沒更新的後端不會帶這一欄，卡片就照原本的樣子顯示。
+  sharedWords?: string[] | null
 }
 
 /** 右滑的結果。isMutual 為 true 代表雙方都按了同頻，聊天室已自動開好。 */

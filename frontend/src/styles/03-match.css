@@ -456,6 +456,26 @@
   overflow: hidden;
 }
 
+/* 兩個人今天都寫到的詞。理由、對方那段話、破冰問題三個地方用同一種標記，
+   一眼對得上是同一個詞。用螢光筆的黃而不是品牌的珊瑚色：珊瑚色在這張卡上
+   是「可以按」的顏色，這個標記不能按。配對卡在夜間模式也是白底，所以不另外配色。 */
+.shared-word {
+  border-radius: 6px;
+  padding: 1px 5px;
+  margin: 0 1px;
+  background: #fbe1a0;
+  color: #3e2a12;
+  font-style: normal;
+  font-weight: 700;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.swipe-resonance-strip .shared-word {
+  padding: 1px 6px;
+  margin: 0 3px;
+}
+
 .swipe-tags {
   display: flex;
   flex-wrap: wrap;
