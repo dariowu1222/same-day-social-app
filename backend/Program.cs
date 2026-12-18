@@ -116,6 +116,13 @@ if (!string.IsNullOrWhiteSpace(databaseConnectionString))
             npgsqlOptions.CommandTimeout(30);
         });
     });
+
+    // 啟動後在背景先把資料庫這條路走一遍，不讓部署後第一個打開 App 的人付那十幾秒。
+    // 預設開；出問題時設 Database__WarmupOnStart=false 就能關掉，不用重新部署程式。
+    if (builder.Configuration.GetValue("Database:WarmupOnStart", true))
+    {
+        builder.Services.AddHostedService<SameDaySocialApp.Infrastructure.Persistence.DatabaseWarmupService>();
+    }
 }
 
 builder.Services.AddSingleton<JwtService>();
