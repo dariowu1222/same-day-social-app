@@ -7,7 +7,7 @@ import {
   Reply, Copy, RotateCcw, ShieldCheck, AlertTriangle,
 } from 'lucide-react'
 import type { ChatMessage, ChatRoom as ChatRoomType, ChatMemberSetting, PeerState, ChatPeer } from './types'
-import type { QuoteInfo } from './api'
+import { RECALLED_QUOTE, type QuoteInfo } from './api'
 import type { UserProfile } from '../profile/types'
 import { getAge, getZodiac, ZODIAC_ICON } from '../../shared/lib/userDisplay'
 import { uploadMedia, uploadErrorMessage } from '../../shared/api/media'
@@ -590,7 +590,10 @@ export default function ChatRoom({
         <div className="cr-quote-bar">
           <div className="cr-quote-bar-body">
             <span className="cr-quote-bar-name">回覆 {quoteName(quote)}</span>
-            <span className="cr-quote-bar-text">{quotePreview(quote.content)}</span>
+            {/* 正要回覆的那一則如果中途被收回，這一條也不能還留著原文 */}
+            <span className="cr-quote-bar-text">
+              {messages.some((m) => m.id === quote.id && m.isRecalled) ? RECALLED_QUOTE : quotePreview(quote.content)}
+            </span>
           </div>
           <button className="cr-quote-bar-close" type="button" onClick={() => setQuote(null)} aria-label="取消回覆">
             <X size={14} strokeWidth={2} />
