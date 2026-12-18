@@ -524,7 +524,7 @@ public sealed class ChatService
         var nickname = quoted.Nickname;
 
         // 收回的訊息不能靠引用復活。原本那段話由客戶端自己填，收回之後照樣引用得出來。
-        var content = quoted.IsRecalled ? "（訊息已收回）" : quoted.Content;
+        var content = quoted.IsRecalled ? RecalledQuoteText : quoted.Content;
 
         return (
             quoted.Id,
@@ -535,6 +535,12 @@ public sealed class ChatService
     }
 
     internal const string LeftUserName = "已離開的使用者";
+
+    /// <summary>
+    /// 引用到一則已收回的訊息時，引用那一欄存的字。前端有同一句（chat/api.ts 的 RECALLED_QUOTE），
+    /// 即時收到收回事件時用它蓋掉畫面上的引用，兩邊要一起改。
+    /// </summary>
+    internal const string RecalledQuoteText = "（訊息已收回）";
     private const string DeletedStatus = nameof(AccountStatus.DELETED);
 
     /// <summary>被引用的那一則，限定在這間房裡。發話者的帳號不在了就沒有名字（顯示時退回「同頻使用者」）。</summary>
@@ -579,6 +585,17 @@ public sealed class ChatService
             }
             record.IsRecalled = true;
             record.Content = "";
+
+            // 引用它的回覆各自存了一份原文（quoted_content）。只清本尊的話，
+            // 畫面寫著「訊息已收回」，那段話卻還留在別人的回覆裡。跟上面同一次存檔，不會只做一半。
+            var quoting = db.ChatMessages
+                .Where(x => x.ChatRoomId == record.ChatRoomId && x.QuotedMessageId == messageId)
+                .ToList();
+            foreach (var reply in quoting)
+            {
+                reply.QuotedContent = RecalledQuoteText;
+            }
+
             db.SaveChanges();
             return record.ToDomain();
         }
@@ -589,11 +606,22 @@ public sealed class ChatService
         {
             return null;
         }
-        var updated = storage.UpdateOne<ChatMessage>("chatMessages", messageId, m =>
+        var all = storage.ReadCollection<ChatMessage>("chatMessages");
+        ChatMessage? updated = null;
+        foreach (var m in all)
         {
-            m.IsRecalled = true;
-            m.Content = "";
-        });
+            if (m.Id == messageId)
+            {
+                m.IsRecalled = true;
+                m.Content = "";
+                updated = m;
+            }
+            else if (m.ChatRoomId == existing.ChatRoomId && m.QuotedMessageId == messageId)
+            {
+                m.QuotedContent = RecalledQuoteText;
+            }
+        }
+        storage.WriteCollection("chatMessages", all);
         return updated;
     }
 

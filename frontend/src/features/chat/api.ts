@@ -34,6 +34,10 @@ export async function getMessages(chatRoomId: string, before?: string) {
 // 而且必須是同一間房的訊息（見 ChatService.ResolveQuote）。
 export type QuoteInfo = { quotedMessageId: string }
 
+// 被引用的那一則已經收回時，引用那一欄的字。伺服器存的就是這一句
+// （ChatService.RecalledQuoteText），兩邊要一起改。
+export const RECALLED_QUOTE = '（訊息已收回）'
+
 export async function sendMessage(chatRoomId: string, content: string, quote?: QuoteInfo) {
   return request<ChatMessage>(apiPath`/api/chats/${chatRoomId}/messages`, { method: 'POST', body: JSON.stringify({ content, ...quote }) })
 }

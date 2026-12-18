@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthContext'
 import {
   getChatOverview, getMessages, CHAT_PAGE_SIZE, sendMessage, recallMessage,
   getMemberSettings, updateChatSetting, leaveChatRoom, blockChatUser, reportChatUser,
-  type QuoteInfo,
+  type QuoteInfo, RECALLED_QUOTE,
 } from './api'
 import type { ChatMessage, ChatRoom as ChatRoomType, ChatMemberSetting, ChatPeer, PeerState } from './types'
 import { getProfile } from '../profile/api'
@@ -910,9 +910,15 @@ function buildRoomTitle(room: ChatRoomType, peer: ChatPeer | undefined, currentU
 
 function upsertMessage(messages: ChatMessage[], message: ChatMessage) {
   const exists = messages.some((item) => item.id === message.id)
-  const next = exists
+  const merged = exists
     ? messages.map((item) => item.id === message.id ? message : item)
     : [...messages, message]
+  // 收回的那一則，引用它的回覆各自帶著一份原文。伺服器存檔時已經蓋掉，
+  // 但畫面上這幾則是先前載入的，不跟著改的話要等重新進房才會消失。
+  const next = message.isRecalled
+    ? merged.map((item) =>
+        item.quotedMessageId === message.id ? { ...item, quotedContent: RECALLED_QUOTE } : item)
+    : merged
   return next.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
 }
 
