@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -35,9 +36,27 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- 社群登入外掛會把 Facebook SDK 一起包進來。SDK 預設會自動回報 App 事件、
+             並收集裝置的廣告 ID；這個 App 沒有廣告，用 Facebook 只為了登入，
+             所以兩樣都關掉。關掉不影響登入本身。
+             跟下面移除廣告 ID 權限是同一個承諾：Play 的「廣告 ID」聲明填「否」、
+             資料安全表單寫「不分享資料」、隱私權政策第九條寫「不使用第三方廣告追蹤技術」。 -->
+        <meta-data android:name="com.facebook.sdk.AutoLogAppEventsEnabled" android:value="false" />
+        <meta-data android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled" android:value="false" />
     </application>
 
     <!-- Permissions -->
+
+    <!-- 廣告 ID 相關權限不是這個 App 要的，是 Facebook SDK 的 manifest 合併進來的。
+         留著的話 Play 會認定這個 App 使用廣告 ID（聲明必須答「是」）。
+         tools:node="remove" 會在合併時把它們拿掉；
+         驗證方式：建置後看合併結果的 manifest 裡沒有這五行。 -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_TOPICS" tools:node="remove" />
 
     <uses-permission android:name="android.permission.INTERNET" />
 
