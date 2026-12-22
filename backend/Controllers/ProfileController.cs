@@ -160,7 +160,8 @@ public sealed class ProfileController(JsonStorageService storage, MediaUrlPolicy
         School = user.School,
         BloodType = user.BloodType,
         DatingGoal = user.DatingGoal,
-        LookingFor = user.LookingFor,
+        // 「想認識的對象」不給：它是這個人拿來篩別人的條件，沒有畫面會顯示別人的這一欄，
+        // 而且跟性別放在一起看得出性傾向（隱私權政策第二條寫的是不向其他使用者提供）。
         // 偏好縣市不給：那是他拿來篩別人的條件，跟年齡範圍、距離一樣，沒有畫面會顯示別人的這一欄。
         Languages = user.Languages,
         ActiveTime = user.ActiveTime,

@@ -72,6 +72,20 @@ public sealed class ProfileVisibilityTests
     }
 
     /// <summary>
+    /// 「想認識的對象」跟性別放在一起看得出性傾向，而且沒有任何畫面會顯示別人的這一欄。
+    /// 它只拿來篩配對對象，所以別人查不到；自己看自己還是拿得到，不然設定頁會變空的。
+    /// </summary>
+    [Fact]
+    public async Task SomebodyElseDoesNotSeeWhoIWantToMeet()
+    {
+        var seen = await Get(nameof(SomebodyElseDoesNotSeeWhoIWantToMeet), caller: Stranger, target: Me);
+        var mine = await Get(nameof(SomebodyElseDoesNotSeeWhoIWantToMeet) + "_own", caller: Me, target: Me);
+
+        Assert.Null(seen.LookingFor);
+        Assert.Equal("男生", mine.LookingFor);
+    }
+
+    /// <summary>
     /// MembershipTier 是 enum、預設 FREE，所以「沒帶出去」的樣子是停在預設值，
     /// 而不是 null——看不到真實的 PLUS 就對了。到期日是可空的，直接是 null。
     /// </summary>
@@ -237,6 +251,7 @@ public sealed class ProfileVisibilityTests
         me.MembershipTier = nameof(MembershipTier.VIP);
         me.MembershipExpiresAt = DateTimeOffset.UtcNow.AddDays(30);
         me.AgeMin = 25;
+        me.LookingFor = "男生";
         me.AgeMax = 35;
         me.DistanceKm = 10;
 
