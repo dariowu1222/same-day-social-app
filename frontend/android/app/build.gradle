@@ -39,8 +39,12 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8：縮減、最佳化、混淆。Play 自 2027-02-15 起要求 DEX 超過 10 MB 的 App
+            // 至少有 25% 的程式碼經過這三項處理；沒開之前這個 App 的 DEX 約 14 MB、涵蓋率是 0。
+            // 用 -optimize 那一份預設規則：另一份帶 -dontoptimize，等於沒做最佳化。
+            // 外掛各自帶 consumer rules；有東西被誤刪時把 keep 規則加在 proguard-rules.pro。
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
