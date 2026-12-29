@@ -70,6 +70,8 @@ public sealed class RantService
         var post = new RantPost
         {
             Id = $"rant_{Guid.NewGuid():N}",
+            // 牆的翻頁位置就是這個時間，兩篇不能一樣（見 UniqueInstant）
+            CreatedAt = UniqueInstant.Next(),
             UserId = userId,
             Nickname = CurrentNickname(userId),
             Content = content.Trim(),
