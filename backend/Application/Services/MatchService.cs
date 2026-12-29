@@ -416,39 +416,43 @@ public sealed class MatchService
                 return LikeOutcome.CandidateUnavailable;
             }
 
-            // 冪等：已經右滑過的就不要再跑一次 CompleteMatch。
-            // NotificationService.Add 沒有去重，重跑會讓對方收到第二則一模一樣的
-            // 「你們互相同頻了」——正是先前花力氣消掉的通知轟炸。
-            // 行動網路下回應掉包、使用者重按，都會走到這裡。
-            if (record.UserLiked)
+            // 同一對人一次只處理一個：兩個人同一瞬間互按時，後到的要看得到先到的那一筆（見 PairGate）
+            lock (PairGate(callerId, record.MatchedUserId))
             {
-                var prior = db.Matches.AsNoTracking()
+                // 冪等：已經右滑過的就不要再跑一次 CompleteMatch。
+                // NotificationService.Add 沒有去重，重跑會讓對方收到第二則一模一樣的
+                // 「你們互相同頻了」——正是先前花力氣消掉的通知轟炸。
+                // 行動網路下回應掉包、使用者重按，都會走到這裡。
+                if (record.UserLiked)
+                {
+                    var prior = db.Matches.AsNoTracking()
+                        .FirstOrDefault(x => x.UserId == record.MatchedUserId && x.MatchedUserId == callerId);
+                    return LikeOutcome.Ok(prior is { UserLiked: true }
+                        ? CompleteMatch(record.ToDomain(), callerId, record.MatchedUserId, notify: false)
+                        : new LikeResult(record.ToDomain(), false, null));
+                }
+
+                record.UserLiked = true;
+
+                // 反向那一列：對方看到我的那筆。對方還沒被配到我時不存在，
+                // 等他之後滑到我、按了右滑，就會從他那一側觸發同樣的判斷。
+                var reciprocal = db.Matches
                     .FirstOrDefault(x => x.UserId == record.MatchedUserId && x.MatchedUserId == callerId);
-                return LikeOutcome.Ok(prior is { UserLiked: true }
-                    ? CompleteMatch(record.ToDomain(), callerId, record.MatchedUserId, notify: false)
+                var mutual = reciprocal is { UserLiked: true };
+
+                if (mutual)
+                {
+                    // 兩邊都標記「對方也喜歡我」，各自的卡片才看得出已配對
+                    record.MatchedUserLiked = true;
+                    reciprocal!.MatchedUserLiked = true;
+                }
+
+                db.SaveChanges();
+
+                return LikeOutcome.Ok(mutual
+                    ? CompleteMatch(record.ToDomain(), callerId, record.MatchedUserId, notify: true)
                     : new LikeResult(record.ToDomain(), false, null));
             }
-
-            record.UserLiked = true;
-
-            // 反向那一列：對方看到我的那筆。對方還沒被配到我時不存在，
-            // 等他之後滑到我、按了右滑，就會從他那一側觸發同樣的判斷。
-            var reciprocal = db.Matches
-                .FirstOrDefault(x => x.UserId == record.MatchedUserId && x.MatchedUserId == callerId);
-            var mutual = reciprocal is { UserLiked: true };
-
-            if (mutual)
-            {
-                // 兩邊都標記「對方也喜歡我」，各自的卡片才看得出已配對
-                record.MatchedUserLiked = true;
-                reciprocal!.MatchedUserLiked = true;
-            }
-
-            db.SaveChanges();
-
-            return LikeOutcome.Ok(mutual
-                ? CompleteMatch(record.ToDomain(), callerId, record.MatchedUserId, notify: true)
-                : new LikeResult(record.ToDomain(), false, null));
         }
 
         var existing = storage.ReadCollection<MatchRecord>("matches").FirstOrDefault(x => x.Id == matchId);
@@ -485,6 +489,27 @@ public sealed class MatchService
         }
 
         return LikeOutcome.Ok(new LikeResult(liked, false, null));
+    }
+
+    /// <summary>
+    /// 同一對人的同頻，一次只處理一個。
+    ///
+    /// 「互相同頻」的判斷是：我按下去的時候，對方那一列已經按了。兩個人在同一瞬間
+    /// 按下去，兩邊去看對方那一列的時候都還沒存進去，各自存完就都以為只有自己按了——
+    /// 沒有配對成功、沒有聊天室、沒有通知。而右滑是永久表態，兩個人從此不會再出現在
+    /// 彼此的牌堆，也沒有任何地方會回頭補：互相喜歡的兩個人就這樣永遠配不到。
+    /// 排隊之後，後到的那一邊一定看得到先到的那一筆，走的就是平常「一先一後」那條路。
+    ///
+    /// 鎖在這個行程裡，後端只有一台的時候才算數（多台要改成資料庫層的保證）。
+    /// 固定 256 把，不隨配對數長大；不相干的兩對偶爾排到同一把只是多等一下。
+    /// 檔案模式只給本機開發用，沒有加。
+    /// </summary>
+    private static readonly object[] PairGates = Enumerable.Range(0, 256).Select(_ => new object()).ToArray();
+
+    private static object PairGate(string a, string b)
+    {
+        var key = string.CompareOrdinal(a, b) <= 0 ? $"{a}|{b}" : $"{b}|{a}";
+        return PairGates[(uint)key.GetHashCode() % (uint)PairGates.Length];
     }
 
     /// <summary>
